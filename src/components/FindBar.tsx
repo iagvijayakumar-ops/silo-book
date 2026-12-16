@@ -56,8 +56,8 @@ export const FindBar: React.FC<FindBarProps> = ({ editor, open, onClose }) => {
   };
 
   return (
-    <div className="flex items-center justify-end px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-      <div className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1">
+    <div className="flex items-center justify-end px-4 py-2 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A]">
+      <div className="flex items-center gap-2 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-2.5 py-1">
         <input
           type="text"
           value={query}
@@ -71,18 +71,18 @@ export const FindBar: React.FC<FindBarProps> = ({ editor, open, onClose }) => {
               onClose();
             }
           }}
-          placeholder="Find in canonical text..."
+          placeholder="Find in document..."
           autoFocus
-          className="w-48 sm:w-56 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+          className="w-48 sm:w-56 bg-transparent text-xs text-neutral-950 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none"
         />
-        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums whitespace-nowrap font-mono">
           {matches.length > 0 ? `${activeIdx + 1}/${matches.length}` : '0/0'}
         </span>
         <button
           type="button"
           onClick={() => jumpTo(activeIdx - 1)}
           disabled={matches.length === 0}
-          className="rounded p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+          className="p-1 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-35 cursor-pointer"
           aria-label="Previous match"
         >
           <ChevronUp className="w-3.5 h-3.5" />
@@ -91,7 +91,7 @@ export const FindBar: React.FC<FindBarProps> = ({ editor, open, onClose }) => {
           type="button"
           onClick={() => jumpTo(activeIdx + 1)}
           disabled={matches.length === 0}
-          className="rounded p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+          className="p-1 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-35 cursor-pointer"
           aria-label="Next match"
         >
           <ChevronDown className="w-3.5 h-3.5" />
@@ -99,7 +99,7 @@ export const FindBar: React.FC<FindBarProps> = ({ editor, open, onClose }) => {
         <button
           type="button"
           onClick={onClose}
-          className="rounded p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+          className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
           aria-label="Close find bar"
         >
           <X className="w-3.5 h-3.5" />

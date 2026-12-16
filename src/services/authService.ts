@@ -1,5 +1,5 @@
 import type { AuthChangeEvent, Session, SupabaseClient, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabaseClient } from './supabaseClient';
+import { isSupabaseConfigured, supabaseClient, supabaseConfig } from './supabaseClient';
 
 export interface AuthResult<T = void> {
   ok: boolean;
@@ -50,6 +50,9 @@ export function formatAuthError(err: unknown): string {
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
     return 'Too many attempts. Please wait a moment before trying again.';
   }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'Google sign-in is not enabled in Supabase yet. Enable Google under Authentication → Providers in your Supabase Dashboard, or sign in with email.';
+  }
   if (lower.includes('failed to fetch') || lower.includes('network')) {
     return 'Offline or unable to reach authentication server. You can keep writing locally.';
   }
@@ -66,7 +69,7 @@ export class AuthService {
   private getClient(): SupabaseClient {
     if (!this.client) {
       throw new Error(
-        'Cloud authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to use account sync, or continue in Guest Mode.',
+        'Cloud sync is not available right now. You can continue writing locally on this device.',
       );
     }
     return this.client;
@@ -95,6 +98,34 @@ export class AuthService {
   async signInWithGoogle(): Promise<AuthResult> {
     try {
       const client = this.getClient();
+
+      // Preflight provider status on live Supabase client so we stay inside the app
+      // with a clear message instead of redirecting to a raw 400 JSON error page.
+      if (
+        this.client === supabaseClient &&
+        isSupabaseConfigured() &&
+        typeof fetch === 'function'
+      ) {
+        try {
+          const settingsUrl = `${supabaseConfig.url.replace(/\/+$/, '')}/auth/v1/settings`;
+          const res = await fetch(settingsUrl, {
+            headers: { apikey: supabaseConfig.anonKey },
+          });
+          if (res.ok) {
+            const settings = (await res.json()) as { external?: { google?: boolean } };
+            if (settings?.external?.google === false) {
+              return {
+                ok: false,
+                error:
+                  'Google sign-in is not enabled in Supabase yet. Enable Google under Authentication → Providers in your Supabase Dashboard, or sign in with email.',
+              };
+            }
+          }
+        } catch {
+          // Ignore preflight network errors and let standard OAuth handle it
+        }
+      }
+
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: {

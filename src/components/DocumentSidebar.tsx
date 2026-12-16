@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { DOC_TEMPLATES, type DocTemplate } from '../editor/core/templates';
 import type { FolderRecord, StoredDocumentRecord } from '../storage/db';
-import { formatBytes } from '../storage/persistence';
 import { useAuthSyncStore, useVaultStore, useWorkspaceStore } from '../state/useStores';
 
 interface DocumentSidebarProps {
@@ -141,22 +140,22 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
     <>
       {/* Mobile backdrop */}
       <div
-        className="fixed inset-0 z-30 bg-slate-950/35 lg:hidden"
+        className="fixed inset-0 z-30 bg-neutral-950/45 lg:hidden"
         onClick={() => setSidebarOpen(false)}
         aria-hidden="true"
       />
 
-      <aside className="fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 lg:static lg:z-auto shrink-0">
-        {/* Top Create + Close */}
-        <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+      <aside className="fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] lg:static lg:z-auto shrink-0">
+        {/* Top Create + Search */}
+        <div className="p-3 border-b border-neutral-200 dark:border-neutral-800 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="relative flex-1">
-              <div className="flex">
+              <div className="flex border border-neutral-950 dark:border-white">
                 <button
                   type="button"
                   onClick={() => onCreateDoc(DOC_TEMPLATES[0], targetCreateFolderId)}
                   disabled={vaultEnabled && !unlocked}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-l-lg bg-slate-900 dark:bg-slate-100 px-3 py-2 text-xs font-semibold text-white dark:text-slate-900 hover:opacity-90 disabled:opacity-45 transition-opacity whitespace-nowrap cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-neutral-950 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 disabled:opacity-45 transition-opacity whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   New Note
@@ -167,14 +166,14 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   disabled={vaultEnabled && !unlocked}
                   aria-label="Create from template"
                   title="Templates"
-                  className="rounded-r-lg border-l border-slate-700 dark:border-slate-300 bg-slate-900 dark:bg-slate-100 px-2 py-2 text-xs font-semibold text-white dark:text-slate-900 hover:opacity-90 disabled:opacity-45 cursor-pointer"
+                  className="border-l border-neutral-700 dark:border-neutral-300 bg-neutral-950 dark:bg-white px-2.5 py-2 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 disabled:opacity-45 cursor-pointer"
                 >
                   <FilePlus2 className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {templatesOpen && (
-                <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-1 shadow-lg">
+                <div className="absolute left-0 right-0 top-full z-20 mt-1 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] py-1">
                   {DOC_TEMPLATES.map((tpl) => (
                     <button
                       key={tpl.id}
@@ -183,7 +182,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                         onCreateDoc(tpl, targetCreateFolderId);
                         setTemplatesOpen(false);
                       }}
-                      className="w-full px-3 py-1.5 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      className="w-full px-3 py-1.5 text-left text-xs text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                     >
                       {tpl.label}
                     </button>
@@ -195,7 +194,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="lg:hidden rounded-lg p-2 text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+              className="lg:hidden p-2 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
               aria-label="Close sidebar"
             >
               <X className="w-4 h-4" />
@@ -203,26 +202,26 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           </div>
 
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-neutral-400" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search local documents..."
+              placeholder="Search notes..."
               aria-label="Search documents"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+              className="w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 pl-8 pr-3 py-1.5 text-xs text-neutral-950 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-indigo-700 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Folders & Trash Filter */}
-        <div className="border-b border-slate-200 dark:border-slate-800 px-2 py-2 space-y-1">
-          <div className="flex items-center justify-between px-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+        <div className="border-b border-neutral-200 dark:border-neutral-800 px-2 py-2 space-y-1">
+          <div className="flex items-center justify-between px-1.5 text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span>Folders</span>
             <button
               type="button"
               onClick={() => setCreatingFolder((v) => !v)}
-              className="rounded p-0.5 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+              className="p-0.5 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
               title="New folder"
               aria-label="New folder"
             >
@@ -245,12 +244,12 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   }
                 }}
                 placeholder="Folder name..."
-                className="flex-1 min-w-0 rounded border border-indigo-400 bg-white dark:bg-slate-900 px-2 py-1 text-xs focus:outline-none"
+                className="flex-1 min-w-0 border border-indigo-700 bg-white dark:bg-neutral-900 px-2 py-1 text-xs text-neutral-950 dark:text-white focus:outline-none"
               />
               <button
                 type="button"
                 onClick={submitNewFolder}
-                className="rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-700 cursor-pointer"
+                className="bg-indigo-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-800 cursor-pointer"
               >
                 Add
               </button>
@@ -260,17 +259,17 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           <button
             type="button"
             onClick={() => setActiveFolderFilter('all')}
-            className={`w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between border px-2 py-1.5 text-xs transition-colors cursor-pointer ${
               activeFolderFilter === 'all'
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-900'
+                ? 'border-indigo-700/35 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 font-semibold'
+                : 'border-transparent text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 font-medium'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 truncate">
               <FileText className="w-3.5 h-3.5 shrink-0 opacity-75" />
               <span>All Notes</span>
             </span>
-            <span className="tabular-nums text-[11px] text-slate-400">{activeDocCount}</span>
+            <span className="font-mono tabular-nums text-[11px] text-neutral-500">{activeDocCount}</span>
           </button>
 
           {activeFolders.map((folder) => {
@@ -282,10 +281,10 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             return (
               <div
                 key={folder.id}
-                className={`group flex items-center justify-between rounded-md px-2 py-1 text-xs transition-colors ${
+                className={`group flex items-center justify-between border px-2 py-1 text-xs transition-colors ${
                   activeFolderFilter === folder.id
-                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-900'
+                    ? 'border-indigo-700/35 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 font-semibold'
+                    : 'border-transparent text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900'
                 }`}
               >
                 {isRenamingF ? (
@@ -309,7 +308,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                       }
                       if (e.key === 'Escape') setRenamingFolderId(null);
                     }}
-                    className="flex-1 min-w-0 rounded border border-indigo-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-xs focus:outline-none"
+                    className="flex-1 min-w-0 border border-indigo-700 bg-white dark:bg-neutral-900 px-1.5 py-0.5 text-xs focus:outline-none"
                   />
                 ) : (
                   <>
@@ -322,7 +321,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                       <span className="truncate">{folder.name}</span>
                     </button>
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="tabular-nums text-[11px] text-slate-400 group-hover:hidden">
+                      <span className="font-mono tabular-nums text-[11px] text-neutral-500 group-hover:hidden">
                         {count}
                       </span>
                       <div className="hidden group-hover:flex items-center gap-0.5">
@@ -332,7 +331,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             setRenamingFolderId(folder.id);
                             setRenameFolderName(folder.name);
                           }}
-                          className="rounded px-1 py-0.5 text-[10px] text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                          className="px-1 py-0.5 text-[10px] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 cursor-pointer"
                           title="Rename folder"
                         >
                           Rename
@@ -345,7 +344,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                               setActiveFolderFilter('all');
                             }
                           }}
-                          className="rounded p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          className="p-0.5 text-neutral-400 hover:text-rose-600 cursor-pointer"
                           title="Delete folder"
                           aria-label="Delete folder"
                         >
@@ -362,29 +361,29 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           <button
             type="button"
             onClick={() => setActiveFolderFilter('trash')}
-            className={`w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between border px-2 py-1.5 text-xs transition-colors cursor-pointer ${
               activeFolderFilter === 'trash'
-                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-900'
+                ? 'border-rose-700/35 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-semibold'
+                : 'border-transparent text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 font-medium'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 truncate">
               <Trash2 className="w-3.5 h-3.5 shrink-0 opacity-75" />
               <span>Trash</span>
             </span>
-            <span className="tabular-nums text-[11px] text-slate-400">{trashCount}</span>
+            <span className="font-mono tabular-nums text-[11px] text-neutral-500">{trashCount}</span>
           </button>
         </div>
 
         {/* Document List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {filteredDocs.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="px-3 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
               {search
-                ? 'No matching documents found.'
+                ? 'No matching notes found.'
                 : activeFolderFilter === 'trash'
                   ? 'Trash is empty.'
-                  : 'No documents in this view.'}
+                  : 'No notes in this view.'}
             </div>
           ) : (
             filteredDocs.map((doc) => {
@@ -395,10 +394,10 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
               return (
                 <div
                   key={doc.id}
-                  className={`group rounded-lg px-2.5 py-2 transition-colors ${
+                  className={`group border px-2.5 py-2 transition-colors ${
                     isActive
-                      ? 'bg-indigo-50/90 dark:bg-indigo-950/50 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-900'
+                      ? 'border-neutral-900 dark:border-neutral-600 bg-neutral-100 dark:bg-neutral-900 text-neutral-950 dark:text-white'
+                      : 'border-transparent text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/70 dark:hover:bg-neutral-900/70'
                   }`}
                 >
                   {isRenaming ? (
@@ -418,7 +417,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                         }
                         if (e.key === 'Escape') setRenamingId(null);
                       }}
-                      className="w-full rounded border border-indigo-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-xs font-medium focus:outline-none"
+                      className="w-full border border-indigo-700 bg-white dark:bg-neutral-950 px-1.5 py-0.5 text-xs font-medium focus:outline-none"
                     />
                   ) : (
                     <div className="space-y-1">
@@ -434,20 +433,20 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                           className={`flex-1 min-w-0 text-left ${isTrashed ? 'cursor-default' : 'cursor-pointer'}`}
                         >
                           <div className="flex items-center gap-1.5">
-                            <FileText className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                            <FileText className="w-3.5 h-3.5 shrink-0 text-neutral-400" />
                             <span className="truncate text-xs font-semibold">
-                              {doc.title || 'Untitled Document'}
+                              {doc.title || 'Untitled Note'}
                             </span>
                           </div>
-                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 pl-5">
-                            <span className="tabular-nums">{formatDate(doc.updatedAt)}</span>
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400 pl-5">
+                            <span className="font-mono tabular-nums">{formatDate(doc.updatedAt)}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">{doc.wordCount} words</span>
+                            <span className="font-mono tabular-nums">{doc.wordCount} words</span>
                             {doc.encrypted && (
                               <>
                                 <span aria-hidden="true">·</span>
                                 <Lock
-                                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400"
+                                  className="w-3 h-3 text-emerald-700 dark:text-emerald-400"
                                   aria-label="Encrypted"
                                 />
                               </>
@@ -457,15 +456,15 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                                 <span aria-hidden="true">·</span>
                                 {doc.syncStatus === 'synced' ? (
                                   <span title="Synced">
-                                    <CloudCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                    <CloudCheck className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                                   </span>
                                 ) : doc.syncStatus === 'conflict' || doc.syncStatus === 'failed' ? (
-                                  <span title={doc.syncStatus === 'conflict' ? 'Conflict' : 'Sync pending retry'}>
+                                  <span title={doc.syncStatus === 'conflict' ? 'Conflict' : 'Sync pending'}>
                                     <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                                   </span>
                                 ) : (
-                                  <span title="Queued for sync">
-                                    <CloudUpload className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                                  <span title="Waiting to sync">
+                                    <CloudUpload className="w-3 h-3 text-indigo-700 dark:text-indigo-400" />
                                   </span>
                                 )}
                               </>
@@ -481,7 +480,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                                 setRenamingId(doc.id);
                                 setRenameText(doc.title);
                               }}
-                              className="rounded p-1 text-[11px] text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                              className="p-1 text-[11px] text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
                               title="Rename"
                             >
                               Rename
@@ -489,7 +488,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => onDuplicateDoc(doc.id)}
-                              className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+                              className="p-1 text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
                               title="Duplicate"
                               aria-label="Duplicate document"
                             >
@@ -498,7 +497,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => onDeleteDoc(doc.id)}
-                              className="rounded p-1 text-slate-500 hover:bg-rose-100 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+                              className="p-1 text-neutral-500 hover:bg-rose-100 dark:hover:bg-rose-950/60 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
                               title="Move to Trash"
                               aria-label="Move document to Trash"
                             >
@@ -510,7 +509,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => onRestoreDoc(doc.id)}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 cursor-pointer"
                               title="Restore note"
                             >
                               <RotateCcw className="w-3 h-3" />
@@ -519,16 +518,15 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => onPermanentDeleteDoc(doc.id)}
-                              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
-                              title="Delete permanently from local storage"
+                              className="px-1.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                              title="Delete permanently"
                             >
-                              Purge
+                              Delete
                             </button>
                           </div>
                         )}
                       </div>
 
-                      {/* Folder assignment selector shown on hover/active when folders exist */}
                       {!isTrashed && activeFolders.length > 0 && (
                         <div className="pl-5 hidden group-hover:block focus-within:block">
                           <select
@@ -537,7 +535,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                               onMoveDocToFolder(doc.id, e.target.value ? e.target.value : null)
                             }
                             aria-label="Move document to folder"
-                            className="w-full rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer"
+                            className="w-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-1.5 py-0.5 text-[11px] text-neutral-700 dark:text-neutral-300 focus:outline-none cursor-pointer"
                           >
                             <option value="">No folder</option>
                             {activeFolders.map((f) => (
@@ -556,57 +554,43 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           )}
         </div>
 
-        {/* Bottom Storage Safety, Safari Eviction Mitigation & Security Model */}
-        <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2.5 text-xs">
+        {/* Bottom Storage Status, Backup & Privacy Guide */}
+        <div className="border-t border-neutral-200 dark:border-neutral-800 p-3 space-y-2.5 text-xs">
           {storageInfo?.isSafariTabRisk && (
-            <div className="rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/80 dark:bg-amber-950/40 p-2.5 text-amber-900 dark:text-amber-200">
+            <div className="border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 p-2.5 text-amber-950 dark:text-amber-200">
               <div className="flex items-center gap-1.5 font-semibold">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>Safari Tab Eviction Risk</span>
+                <span>Safari Storage Notice</span>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed opacity-90">
-                Safari deletes browser-tab storage after 7 inactive days. Install silo-book to your
-                Home Screen or Dock, enable encrypted sync, or export .privdoc backups regularly.
+                Safari clears tab storage after 7 inactive days. Install as an app or export backups
+                regularly.
               </p>
             </div>
           )}
 
-          <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
-              <HardDrive className="w-3.5 h-3.5" />
-              <span>
-                {storageInfo?.persisted ? 'Persistent Storage' : 'Local IndexedDB'}
-              </span>
-            </span>
-            {storageInfo && storageInfo.usageBytes > 0 && (
-              <span className="tabular-nums text-[11px]">
-                {formatBytes(storageInfo.usageBytes)}
-              </span>
-            )}
+          <div className="flex items-center gap-1.5 text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+            <HardDrive className="w-3.5 h-3.5 shrink-0" />
+            <span>{storageInfo?.persisted ? 'Persistent Storage' : 'Local Storage'}</span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onOpenBackup}
-              className="flex-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+              className="flex-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2.5 py-1.5 font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap cursor-pointer"
             >
               Backup (.privdoc)
             </button>
             <button
               type="button"
               onClick={onOpenSecurityModel}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors whitespace-nowrap cursor-pointer"
-              title="View honest security boundaries"
+              className="inline-flex items-center gap-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2.5 py-1.5 font-medium text-indigo-700 dark:text-indigo-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap cursor-pointer"
+              title="View privacy guide"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Security</span>
+              <span>Privacy</span>
             </button>
-          </div>
-
-          <div className="pt-0.5 text-[10px] text-slate-400 dark:text-slate-500 flex items-center justify-between">
-            <span className="font-semibold text-slate-500 dark:text-slate-400">silo-book</span>
-            <span>Your world. Your words.</span>
           </div>
         </div>
       </aside>

@@ -15,8 +15,8 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        title="Install silo-book as an offline desktop or mobile app"
+        className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        title="Install silo-book as an offline app"
       >
         <Download className="w-3.5 h-3.5" />
         Install App
@@ -30,48 +30,50 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
-          Install PWA
+          Install App
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
-            <div className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/65 p-4">
+            <div className="w-full max-w-sm border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-6">
+              <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
+                <h3 className="text-base font-semibold text-neutral-950 dark:text-white">
                   Install silo-book on iPhone / iPad
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="rounded-md p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                Installing silo-book to your Home Screen prevents Safari&apos;s 7-day inactive tab
-                storage eviction and enables full offline use.
+              <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+                Adding silo-book to your Home Screen keeps your offline notes safe from Safari&apos;s
+                7-day tab cleanup.
               </p>
-              <ol className="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-200">
+              <ol className="mt-3 space-y-2 text-sm text-neutral-800 dark:text-neutral-200">
                 <li className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">1.</span>
+                  <span className="font-mono font-semibold tabular-nums">1.</span>
                   <span>
-                    Tap the <Share className="inline w-3.5 h-3.5 mx-0.5 text-indigo-600 dark:text-indigo-400" /> Share button in Safari.
+                    Tap the{' '}
+                    <Share className="inline w-3.5 h-3.5 mx-0.5 text-indigo-700 dark:text-indigo-400" />{' '}
+                    Share button in Safari.
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">2.</span>
+                  <span className="font-mono font-semibold tabular-nums">2.</span>
                   <span>Scroll down and choose Add to Home Screen.</span>
                 </li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-lg bg-slate-900 dark:bg-slate-100 py-2 text-sm font-medium text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer"
+                className="mt-5 w-full bg-neutral-950 dark:bg-white py-2 text-sm font-semibold text-white dark:text-neutral-950 hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Done
               </button>

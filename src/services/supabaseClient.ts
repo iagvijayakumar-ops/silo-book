@@ -12,6 +12,7 @@ export function resolveSupabaseEnv(env: {
 }
 
 const { url: rawUrl, anonKey: rawAnonKey } = resolveSupabaseEnv(import.meta.env);
+export const supabaseConfig = { url: rawUrl, anonKey: rawAnonKey };
 
 export function isValidSupabaseUrl(url: string): boolean {
   if (!url || url === 'MY_SUPABASE_URL') return false;

@@ -891,16 +891,16 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const getCurrentContent = () => editorRef.current?.getJSON() ?? activeDocContent;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#FAFAFA] dark:bg-[#0A0A0A] text-neutral-950 dark:text-neutral-100">
       {/* PWA Prompt-to-Update Banner */}
       {pwaNeedRefresh && (
-        <div className="flex items-center justify-between gap-4 bg-indigo-600 px-4 py-1.5 text-xs text-white">
+        <div className="flex items-center justify-between gap-4 border-b border-indigo-800 bg-indigo-700 px-4 py-1.5 text-xs text-white">
           <span>An updated offline version of silo-book is ready.</span>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onTriggerPwaRefresh}
-              className="inline-flex items-center gap-1 rounded bg-white/15 px-2.5 py-0.5 font-semibold hover:bg-white/25 cursor-pointer"
+              className="inline-flex items-center gap-1 bg-white px-2.5 py-0.5 font-semibold text-indigo-800 hover:bg-neutral-100 cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
               Reload Now
@@ -908,7 +908,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             <button
               type="button"
               onClick={onDismissPwaRefresh}
-              className="text-white/80 hover:text-white cursor-pointer"
+              className="text-white/85 hover:text-white cursor-pointer"
             >
               Later
             </button>
@@ -918,15 +918,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
       {/* Save Error / QuotaExceeded Recovery Banner */}
       {saveState === 'error' && (
-        <div className="flex items-center justify-between gap-4 bg-rose-600 px-4 py-2 text-xs text-white">
+        <div className="flex items-center justify-between gap-4 border-b border-rose-800 bg-rose-700 px-4 py-2 text-xs text-white">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{saveError || 'Local save failed — export a .privdoc backup immediately.'}</span>
+            <span>{saveError || 'Local save failed — export a backup file now.'}</span>
           </div>
           <button
             type="button"
             onClick={() => setExportModalOpen(true)}
-            className="rounded bg-white px-3 py-1 font-semibold text-rose-700 hover:bg-rose-50 shrink-0 cursor-pointer"
+            className="bg-white px-3 py-1 font-semibold text-rose-800 hover:bg-neutral-100 shrink-0 cursor-pointer"
           >
             Export Backup
           </button>
@@ -975,32 +975,32 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         />
 
         {booting ? (
-          <main className="flex-1 flex items-center justify-center bg-slate-100/75 dark:bg-slate-900/70">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Initializing silo-book workspace &amp; shuffled fonts...
+          <main className="flex-1 flex items-center justify-center bg-[#FAFAFA] dark:bg-[#0A0A0A]">
+            <div className="text-xs font-mono uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">
+              Opening workspace...
             </div>
           </main>
         ) : vaultEnabled && !unlocked ? (
-          <main className="flex-1 flex items-center justify-center bg-slate-100/75 dark:bg-slate-900/70 p-6">
-            <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-8 text-center shadow-sm">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+          <main className="flex-1 flex items-center justify-center bg-[#FAFAFA] dark:bg-[#0A0A0A] p-6">
+            <div className="w-full max-w-md border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-8 text-center">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-indigo-700 dark:text-indigo-400">
                 <Lock className="w-5 h-5" />
               </div>
-              <h1 className="mt-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Encrypted Vault Locked
+              <h1 className="mt-4 text-lg font-bold tracking-tight text-neutral-950 dark:text-white">
+                Vault Locked
               </h1>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                All document text has been cleared from memory and remains encrypted with AES-256-GCM.
-                Unlock with your Encryption Passphrase or Recovery Key to resume editing.
+              <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+                Your notes are cleared from memory and encrypted. Enter your passphrase or recovery
+                key to continue writing.
               </p>
-              <div className="mt-6 flex items-center justify-center gap-3">
+              <div className="mt-6 flex items-center justify-center">
                 <button
                   type="button"
                   onClick={() => setVaultModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 bg-indigo-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  Unlock Encryption Key
+                  Unlock Notes
                 </button>
               </div>
             </div>
@@ -1017,11 +1017,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             onToggleShield={toggleEnabled}
           />
         ) : (
-          <main className="flex-1 flex items-center justify-center bg-slate-100/75 dark:bg-slate-900/70">
+          <main className="flex-1 flex items-center justify-center bg-[#FAFAFA] dark:bg-[#0A0A0A]">
             <button
               type="button"
               onClick={() => void handleCreateDoc(DEFAULT_WELCOME_DOC, null)}
-              className="rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 cursor-pointer"
+              className="bg-neutral-950 dark:bg-white px-5 py-2.5 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 cursor-pointer"
             >
               Create First Note
             </button>

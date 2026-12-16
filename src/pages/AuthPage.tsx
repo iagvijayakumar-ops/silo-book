@@ -367,16 +367,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode, forceRecovery =
             ) : (
               <div className="space-y-5">
                 {!supabaseAvailable && (
-                  <div className="flex items-start gap-2.5 border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  <div className="flex items-start gap-2.5 border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-950 dark:text-amber-200">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
-                      Supabase cloud environment variables (<code>NEXT_PUBLIC_SUPABASE_URL</code> /{' '}
-                      <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>) are not configured yet. Offline
-                      local writing in{' '}
+                      Cloud sync isn&apos;t connected right now. All offline writing, locking, and
+                      export tools in{' '}
                       <AppLink to="/editor" className="font-semibold underline">
                         /editor
                       </AppLink>{' '}
-                      works immediately.
+                      work immediately.
                     </span>
                   </div>
                 )}

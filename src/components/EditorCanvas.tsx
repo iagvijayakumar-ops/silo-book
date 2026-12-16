@@ -62,7 +62,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     setPersonalWords,
   } = usePrivacyStore();
   const { vaultEnabled, unlocked, touchActivity } = useVaultStore();
-  const { findOpen, setFindOpen, zenMode } = useWorkspaceStore();
+  const { findOpen, setFindOpen } = useWorkspaceStore();
 
   const [counts, setCounts] = useState<{ words: number; characters: number }>({
     words: 0,
@@ -96,9 +96,9 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
   const handleCallbacksRef = useRef({
     onApplied: ({ original, corrected }: { original: string; corrected: string }) => {
       if (latestShieldRef.current.shieldOn) {
-        showAutocorrectToast('Autocorrected · Press Backspace to revert');
+        showAutocorrectToast('Autocorrected · Backspace to undo');
       } else {
-        showAutocorrectToast(`Fixed "${original}" → "${corrected}" · Backspace to revert`);
+        showAutocorrectToast(`Fixed "${original}" → "${corrected}" · Backspace to undo`);
       }
     },
     onReverted: async ({ original }: { original: string; corrected: string }) => {
@@ -113,14 +113,14 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
         setPersonalWords(updated);
         showAutocorrectToast(
           latestShieldRef.current.shieldOn
-            ? 'Word added to Personal Dictionary'
-            : `Added "${original}" to Personal Dictionary`,
+            ? 'Saved to Personal Dictionary'
+            : `Saved "${original}" to Personal Dictionary`,
         );
       } else {
         showAutocorrectToast(
           latestShieldRef.current.shieldOn
-            ? 'Reverted autocorrection (revert twice to save word)'
-            : `Reverted to "${original}" (revert twice to save)`,
+            ? 'Reverted (undo twice to save word)'
+            : `Reverted to "${original}" (undo twice to save)`,
         );
       }
     },
@@ -177,9 +177,9 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
           callbacks: {
             onTransliterated: ({ original, converted }) => {
               if (!latestShieldRef.current.shieldOn) {
-                showAutocorrectToast(`${original} → ${converted} (Backspace to revert)`);
+                showAutocorrectToast(`${original} → ${converted} (Backspace to undo)`);
               } else {
-                showAutocorrectToast('Transliterated to ಕನ್ನಡ · Backspace to revert');
+                showAutocorrectToast('Converted to ಕನ್ನಡ · Backspace to undo');
               }
             },
           },
@@ -318,7 +318,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
       if (e.clipboardData) {
         e.clipboardData.setData(
           'text/plain',
-          '[silo-book Clipboard Guard: Copy held internally while Screen Shield is active]',
+          '[silo-book: Copy paused while Screen Shield is active]',
         );
       }
     };
@@ -372,7 +372,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
   };
 
   return (
-    <div className="relative flex-1 flex flex-col min-h-0 bg-slate-100/75 dark:bg-slate-900/70">
+    <div className="relative flex-1 flex flex-col min-h-0 bg-[#FAFAFA] dark:bg-[#0A0A0A]">
       <FindBar editor={editor} open={findOpen} onClose={() => setFindOpen(false)} />
 
       {/* Scrollable Centered Paper Viewport */}
@@ -382,10 +382,10 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
       >
         <div
           style={{ '--privacy-blur': `${blurPx}px` } as React.CSSProperties}
-          className={`veildoc-editor mx-auto w-full max-w-[760px] rounded-xl border bg-white dark:bg-slate-950 px-6 sm:px-12 py-8 sm:py-12 transition-colors ${
+          className={`veildoc-editor mx-auto w-full max-w-[760px] border bg-white dark:bg-[#111111] px-6 sm:px-12 py-8 sm:py-12 transition-colors ${
             shieldOn
-              ? 'border-indigo-200/90 dark:border-indigo-900/60 shadow-xs'
-              : 'border-slate-200/90 dark:border-slate-800 shadow-xs'
+              ? 'border-indigo-700 dark:border-indigo-500'
+              : 'border-neutral-300 dark:border-neutral-800'
           }`}
         >
           <EditorContent editor={editor} />
@@ -397,12 +397,12 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
         <div
           data-typo-popover
           style={{ left: `${typoPopover.left}px`, top: `${typoPopover.top}px` }}
-          className="fixed z-40 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl text-xs"
+          className="fixed z-40 w-56 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-1.5 text-xs"
         >
-          <div className="px-2 py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 truncate">
+          <div className="px-2 py-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400 border-b border-neutral-200 dark:border-neutral-800 truncate">
             {typoPopover.suggestions.length > 0
               ? `Suggestions for "${typoPopover.word}"`
-              : `No offline matches for "${typoPopover.word}"`}
+              : `No matches for "${typoPopover.word}"`}
           </div>
           {typoPopover.suggestions.length > 0 && (
             <div className="py-1 space-y-0.5">
@@ -411,20 +411,20 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
                   key={sug}
                   type="button"
                   onClick={() => applyUnderlineSuggestion(sug)}
-                  className="w-full rounded-md px-2 py-1.5 text-left font-medium text-slate-900 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                  className="w-full px-2 py-1.5 text-left font-medium text-neutral-950 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-900 hover:text-indigo-700 dark:hover:text-indigo-400 cursor-pointer"
                 >
                   {sug}
                 </button>
               ))}
             </div>
           )}
-          <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-1 border-t border-neutral-200 dark:border-neutral-800">
             <button
               type="button"
               onClick={() => void ignoreUnderlineWord()}
-              className="w-full inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="w-full inline-flex items-center gap-1.5 px-2 py-1.5 text-left font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
             >
-              <BookPlus className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <BookPlus className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-400" />
               <span>Add to Dictionary</span>
             </button>
           </div>
@@ -433,16 +433,16 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
 
       {/* Non-blocking Autocorrect / Revert Toast */}
       {autocorrectToast && !blockedCopy && (
-        <div className="pointer-events-none fixed bottom-12 left-1/2 -translate-x-1/2 z-30 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-md whitespace-nowrap">
+        <div className="pointer-events-none fixed bottom-12 left-1/2 -translate-x-1/2 z-30 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-200 whitespace-nowrap">
           {autocorrectToast}
         </div>
       )}
 
       {/* Clipboard Guard Toast */}
       {blockedCopy && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs shadow-lg">
-          <span className="text-slate-700 dark:text-slate-200">
-            External clipboard blocked while Shield is on.
+        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3.5 py-2 text-xs">
+          <span className="text-neutral-800 dark:text-neutral-200">
+            Clipboard paused while Shield is on.
           </span>
           <button
             type="button"
@@ -450,26 +450,26 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
               void clipboardGuard.allowCopyOnce(blockedCopy.text);
               setBlockedCopy(null);
             }}
-            className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap cursor-pointer"
+            className="font-semibold text-indigo-700 dark:text-indigo-400 hover:underline whitespace-nowrap cursor-pointer"
           >
-            Copy Plaintext Once
+            Copy Once
           </button>
           <button
             type="button"
             onClick={() => setBlockedCopy(null)}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            className="text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Quiet Bottom Status & Touch Hold-to-Peek Footer */}
-      <div className="flex items-center justify-between gap-4 border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 px-4 py-1.5 text-xs text-slate-500 dark:text-slate-400">
-        <div className="flex items-center gap-2 tabular-nums">
+      {/* Quiet Bottom Word Count & Hold-to-Peek Footer */}
+      <div className="flex items-center justify-between gap-4 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] px-4 py-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+        <div className="flex items-center gap-2 tabular-nums font-mono">
           <span>{counts.words} words</span>
           <span aria-hidden="true">·</span>
-          <span>{counts.characters} characters</span>
+          <span>{counts.characters} chars</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -484,30 +484,25 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
                 setPeekSentence(true);
               }}
               onTouchEnd={() => setPeekSentence(false)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 select-none active:bg-indigo-50 dark:active:bg-indigo-950 cursor-pointer"
+              className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-neutral-800 dark:text-neutral-200 select-none active:bg-indigo-700 active:text-white cursor-pointer"
               title="Hold Alt (or press and hold) to peek active sentence"
             >
               <Eye className="w-3 h-3" />
               <span>{peekSentence ? 'Peeking Sentence' : 'Hold Alt to Peek'}</span>
             </button>
           )}
-          {!zenMode && (
-            <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500">
-              Alt+P to toggle Shield
-            </span>
-          )}
         </div>
       </div>
 
-      {/* Single-Thumb Mobile Floating Quick-Shield Button */}
+      {/* Single-Thumb Mobile Quick-Shield Button */}
       <button
         type="button"
         onClick={onToggleShield}
         aria-label={shieldOn ? 'Turn Screen Shield Off' : 'Turn Screen Shield On'}
-        className={`md:hidden fixed right-4 bottom-12 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer ${
+        className={`md:hidden fixed right-4 bottom-12 z-30 inline-flex h-11 w-11 items-center justify-center border transition-colors cursor-pointer ${
           shieldOn
-            ? 'bg-indigo-600 text-white'
-            : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+            ? 'bg-indigo-700 border-indigo-800 text-white'
+            : 'bg-neutral-950 dark:bg-white border-neutral-900 dark:border-neutral-200 text-white dark:text-neutral-950'
         }`}
       >
         {shieldOn ? <Shield className="w-5 h-5" /> : <ShieldOff className="w-5 h-5" />}

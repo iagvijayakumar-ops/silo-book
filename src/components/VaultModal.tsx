@@ -115,7 +115,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
       resetForm();
       await onVaultReady();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to initialize encryption vault');
+      setError(err instanceof Error ? err.message : 'Failed to lock vault');
     } finally {
       setBusy(false);
     }
@@ -125,7 +125,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
     e.preventDefault();
     setError(null);
     if (!passphrase) {
-      setError('Enter your encryption passphrase.');
+      setError('Enter your passphrase.');
       return;
     }
     setBusy(true);
@@ -197,15 +197,14 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
   const downloadRecoveryKeyFile = () => {
     if (!generatedRecoveryKey) return;
     const text = [
-      'silo-book — Your world. Your words.',
-      'End-to-End Encryption Recovery Key',
-      '==================================',
+      'silo-book Recovery Key',
+      '======================',
       '',
       `Recovery Key: ${generatedRecoveryKey}`,
       '',
       'Store this key offline in a password manager or printed safe place.',
-      'If you forget your Encryption Passphrase, this key lets you decrypt your',
-      'documents across devices and set a new passphrase.',
+      'If you forget your Vault passphrase, this key lets you unlock your',
+      'notes and set a new passphrase.',
     ].join('\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -220,21 +219,21 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
   const showSetupForm = !vaultEnabled || cloudKeyMissingOnServer;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/65 p-4">
+      <div className="w-full max-w-md border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-6">
         {/* Step 2 of Vault Setup: Mandatory Recovery Key Confirmation */}
         {generatedRecoveryKey ? (
           <div>
             <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold text-base">
               <ShieldCheck className="w-5 h-5" />
-              <span>Encryption Ready — Save Your Recovery Key</span>
+              <span>Save Your Recovery Key</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              All documents are encrypted with AES-256-GCM before saving or syncing. Neither silo-book
-              nor the cloud database can recover lost passphrases without this Recovery Key.
+            <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+              All notes are encrypted on your device before saving or syncing. Without this Recovery
+              Key, forgotten passphrases cannot be reset.
             </p>
 
-            <div className="mt-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs tracking-wider text-slate-900 dark:text-slate-100 break-all select-all">
+            <div className="mt-4 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 p-3 font-mono text-xs tracking-wider text-neutral-950 dark:text-white break-all select-all">
               {generatedRecoveryKey}
             </div>
 
@@ -242,7 +241,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               <button
                 type="button"
                 onClick={downloadRecoveryKeyFile}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-2 text-xs font-semibold text-white dark:text-slate-900 hover:opacity-90 cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 bg-neutral-950 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download Key (.txt)
@@ -254,7 +253,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                   setCopiedRecovery(true);
                   setRecoveryConfirmed(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 px-3 py-2 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
               >
                 {copiedRecovery ? (
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -265,14 +264,14 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               </button>
             </div>
 
-            <label className="mt-4 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+            <label className="mt-4 flex items-center gap-2 text-xs text-neutral-800 dark:text-neutral-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={recoveryConfirmed}
                 onChange={(e) => setRecoveryConfirmed(e.target.checked)}
-                className="h-4 w-4 accent-indigo-600"
+                className="h-4 w-4 accent-indigo-700"
               />
-              <span>I have saved this Recovery Key securely.</span>
+              <span>I have saved this Recovery Key safely.</span>
             </label>
 
             <button
@@ -282,60 +281,58 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                 setGeneratedRecoveryKey(null);
                 onClose();
               }}
-              className="mt-4 w-full rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
+              className="mt-4 w-full bg-indigo-700 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-40 cursor-pointer"
             >
-              Finish &amp; Return to Notebook
+              Finish &amp; Return to Notes
             </button>
           </div>
         ) : showSetupForm ? (
           /* Setup New Vault / Cloud E2EE Passphrase */
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {isAuthenticatedCloud
-                    ? 'Set Cloud Encryption Passphrase'
-                    : 'Enable Local Vault Encryption'}
+                <Lock className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
+                <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
+                  {isAuthenticatedCloud ? 'Set Sync Passphrase' : 'Protect Notes with Passphrase'}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-3 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
               {isAuthenticatedCloud
-                ? 'Choose an encryption passphrase separate from your login password. It derives your AES-256-GCM key locally via Argon2id so the cloud server never sees readable documents.'
-                : 'Currently running in Quick Local Mode. Setting a passphrase derives a non-extractable AES-256-GCM key via Argon2id in an isolated Web Worker.'}
+                ? 'Choose a passphrase separate from your login password so only your devices can read your notes.'
+                : 'Protect your local notes with a passphrase. Everything stays encrypted on your device.'}
             </p>
 
             <form onSubmit={(e) => void handleEnableVault(e)} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Encryption Passphrase (min. 8 characters)
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                  Passphrase (min. 8 characters)
                 </label>
                 <input
                   type="password"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   autoFocus
-                  className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                   Confirm Passphrase
                 </label>
                 <input
                   type="password"
                   value={confirmPassphrase}
                   onChange={(e) => setConfirmPassphrase(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                 />
               </div>
 
@@ -345,55 +342,55 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="border border-neutral-300 dark:border-neutral-700 px-3.5 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                  className="bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                 >
                   {busy
-                    ? 'Deriving Key...'
+                    ? 'Setting Up...'
                     : isAuthenticatedCloud
-                      ? 'Create Encryption Key'
-                      : 'Encrypt Local Vault'}
+                      ? 'Save Passphrase'
+                      : 'Lock Notes'}
                 </button>
               </div>
             </form>
           </div>
         ) : !unlocked ? (
-          /* Unlock or Recover Vault / Cloud E2EE */
+          /* Unlock or Recover Vault */
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {isAuthenticatedCloud ? 'Unlock Encrypted Notes' : 'Vault Locked'}
+                <KeyRound className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
+                <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
+                  {isAuthenticatedCloud ? 'Unlock Synced Notes' : 'Vault Locked'}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-3 flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+            <div className="mt-4 grid grid-cols-2 border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => {
                   setTab('passphrase');
                   setError(null);
                 }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`py-1.5 transition-colors cursor-pointer ${
                   tab === 'passphrase'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
                 Passphrase
@@ -404,10 +401,10 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                   setTab('recovery');
                   setError(null);
                 }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`py-1.5 transition-colors cursor-pointer ${
                   tab === 'recovery'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
                 Recovery Key
@@ -417,30 +414,30 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
             {tab === 'passphrase' ? (
               <form onSubmit={(e) => void handleUnlock(e)} className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Enter Encryption Passphrase
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                    Enter Passphrase
                   </label>
                   <input
                     type="password"
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
                     autoFocus
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                  className="w-full bg-indigo-700 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                 >
-                  {busy ? 'Unlocking (Argon2id)...' : 'Unlock Encrypted Workspace'}
+                  {busy ? 'Unlocking...' : 'Unlock Notes'}
                 </button>
               </form>
             ) : (
               <form onSubmit={(e) => void handleRecover(e)} className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     32-Character Recovery Key
                   </label>
                   <input
@@ -448,36 +445,36 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                     value={recoveryInput}
                     onChange={(e) => setRecoveryInput(e.target.value)}
                     placeholder="XXXX-XXXX-XXXX-..."
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 font-mono text-xs text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     New Passphrase (min. 8 characters)
                   </label>
                   <input
                     type="password"
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Confirm New Passphrase
                   </label>
                   <input
                     type="password"
                     value={confirmPassphrase}
                     onChange={(e) => setConfirmPassphrase(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                  className="w-full bg-indigo-700 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? 'Recovering...' : 'Recover & Set New Passphrase'}
                 </button>
@@ -487,26 +484,26 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
         ) : (
           /* Vault Preferences when Unlocked */
           <div>
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Vault Lock Preferences
+            <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
+              <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
+                Auto-Lock Preferences
               </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="mt-4 space-y-3 text-xs">
-              <label className="block font-medium text-slate-700 dark:text-slate-300">
-                Auto-Lock After Inactivity
+              <label className="block font-medium text-neutral-700 dark:text-neutral-300">
+                Lock Notes After Inactivity
                 <select
                   value={autoLockMinutes}
                   onChange={(e) => setAutoLockMinutes(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                  className="mt-1.5 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-xs text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                 >
                   <option value={2}>2 minutes</option>
                   <option value={5}>5 minutes (Recommended)</option>
@@ -519,7 +516,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 cursor-pointer"
+                className="bg-neutral-950 dark:bg-white px-4 py-2 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 cursor-pointer"
               >
                 Done
               </button>

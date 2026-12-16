@@ -182,7 +182,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
       setPassword('');
       setConfirmPassword('');
-      setNotice('Account password updated. Note: your separate E2EE Vault passphrase remains unchanged.');
+      setNotice('Account password updated. Your separate Vault passphrase remains unchanged.');
       setTimeout(() => onClose(), 1200);
     } finally {
       setBusy(false);
@@ -216,26 +216,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/65 p-4">
+      <div className="w-full max-w-md border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-6">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <Shield className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
+              <h2 className="text-base font-bold tracking-tight text-neutral-950 dark:text-white">
                 silo-book
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Your world. Your words.
+            <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+              Optional private sync across devices
             </p>
           </div>
           {view !== 'guest-migration' && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              className="p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
               aria-label="Close authentication modal"
             >
               <X className="w-4 h-4" />
@@ -246,33 +246,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Consented Guest-to-Account Migration Prompt */}
         {view === 'guest-migration' && guestMigrationSummary ? (
           <div className="mt-4 space-y-4">
-            <div className="flex items-start gap-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/70 dark:bg-indigo-950/40 p-3.5 text-xs text-slate-700 dark:text-slate-200">
-              <FolderInput className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 border border-indigo-700/30 bg-indigo-50/70 dark:bg-indigo-950/40 p-3.5 text-xs text-neutral-800 dark:text-neutral-200">
+              <FolderInput className="w-4 h-4 text-indigo-700 dark:text-indigo-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <div className="font-semibold text-slate-900 dark:text-slate-100">
-                  Sync existing local notes to your account?
+                <div className="font-semibold text-neutral-950 dark:text-white">
+                  Sync local notes to your account?
                 </div>
-                <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="leading-relaxed text-neutral-600 dark:text-neutral-300">
                   You have{' '}
-                  <strong className="tabular-nums">
-                    {guestMigrationSummary.guestDocCount} document(s)
+                  <strong className="font-mono tabular-nums">
+                    {guestMigrationSummary.guestDocCount} note(s)
                   </strong>{' '}
                   {guestMigrationSummary.guestFolderCount > 0 && (
                     <>
                       and{' '}
-                      <strong className="tabular-nums">
+                      <strong className="font-mono tabular-nums">
                         {guestMigrationSummary.guestFolderCount} folder(s)
                       </strong>{' '}
                     </>
                   )}
-                  written in Guest Mode on this device. Nothing will be uploaded without your consent.
+                  saved on this device. Nothing leaves your device without permission.
                 </p>
               </div>
             </div>
 
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Before leaving your device, all migrated documents are encrypted locally with AES-256-GCM
-              using your personal Encryption Passphrase.
+            <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+              All synced notes are locked on your device with your Vault Passphrase before upload.
             </p>
 
             {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -282,28 +281,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleMigrateClick()}
-                className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                className="w-full bg-indigo-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
               >
-                {busy ? 'Preparing Encryption...' : 'Encrypt & Sync Local Notes'}
+                {busy ? 'Locking Notes...' : 'Lock & Sync Local Notes'}
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSkipMigration()}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-full border border-neutral-300 dark:border-neutral-700 px-4 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
               >
-                Keep Local Only (Do Not Upload)
+                Keep Local Only
               </button>
             </div>
           </div>
         ) : view === 'recovery-reset' ? (
           <form onSubmit={(e) => void handleRecoveryReset(e)} className="mt-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
-              <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-950 dark:text-white">
+              <KeyRound className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
               <span>Set New Account Password</span>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                 New Password (min. 8 characters)
               </label>
               <input
@@ -312,11 +311,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoFocus
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                 Confirm New Password
               </label>
               <input
@@ -324,7 +323,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
+                className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
               />
             </div>
             {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -332,7 +331,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-lg bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              className="w-full bg-indigo-700 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
             >
               {busy ? 'Updating...' : 'Update Account Password'}
             </button>
@@ -340,12 +339,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ) : (
           <div className="mt-4 space-y-4">
             {!supabaseAvailable && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/75 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-start gap-2 border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-950 dark:text-amber-200">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
-                  Cloud sync is not configured in this environment yet (missing{' '}
-                  <code>VITE_SUPABASE_URL</code> / <code>VITE_SUPABASE_ANON_KEY</code>). You can use
-                  all editor, vault, and export features immediately in Guest Mode.
+                  Cloud sync isn&apos;t connected right now. All offline writing, locking, and export
+                  tools work immediately on this device.
                 </span>
               </div>
             )}
@@ -355,7 +353,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               disabled={busy || !supabaseAvailable}
               onClick={() => void handleGoogle()}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700/80 disabled:opacity-45 transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2.5 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-4 py-2.5 text-xs font-semibold text-neutral-900 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-45 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -378,14 +376,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <span>Continue with Google</span>
             </button>
 
-            <div className="flex items-center gap-3 text-[11px] text-slate-400">
-              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+            <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+              <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
               <span>or with email</span>
-              <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+              <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             </div>
 
             {/* Mode Switch */}
-            <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
+            <div className="grid grid-cols-3 border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -393,10 +391,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setError(null);
                   setNotice(null);
                 }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium cursor-pointer ${
+                className={`py-1.5 cursor-pointer ${
                   view === 'signin'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
                 Sign In
@@ -408,10 +406,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setError(null);
                   setNotice(null);
                 }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium cursor-pointer ${
+                className={`py-1.5 cursor-pointer ${
                   view === 'signup'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
                 Create Account
@@ -423,10 +421,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setError(null);
                   setNotice(null);
                 }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium cursor-pointer ${
+                className={`py-1.5 cursor-pointer ${
                   view === 'forgot'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
                 Reset
@@ -436,7 +434,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {view === 'signin' && (
               <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Email Address
                   </label>
                   <input
@@ -446,11 +444,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="you@example.com"
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Password
                   </label>
                   <input
@@ -459,7 +457,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
 
@@ -473,7 +471,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleResendConfirmation()}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     Resend verification email
@@ -483,7 +481,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={busy || !supabaseAvailable}
-                  className="w-full rounded-lg bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-45 cursor-pointer"
+                  className="w-full bg-indigo-700 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-45 cursor-pointer"
                 >
                   {busy ? 'Signing In...' : 'Sign In & Sync'}
                 </button>
@@ -493,7 +491,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {view === 'signup' && (
               <form onSubmit={(e) => void handleSignUp(e)} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Email Address
                   </label>
                   <input
@@ -503,11 +501,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="you@example.com"
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Account Password (min. 8 chars)
                   </label>
                   <input
@@ -516,11 +514,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Confirm Password
                   </label>
                   <input
@@ -529,7 +527,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
 
@@ -546,7 +544,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleResendConfirmation()}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     Resend verification email
@@ -556,21 +554,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={busy || !supabaseAvailable}
-                  className="w-full rounded-lg bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-45 cursor-pointer"
+                  className="w-full bg-indigo-700 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-45 cursor-pointer"
                 >
-                  {busy ? 'Creating Account...' : 'Create Encrypted Sync Account'}
+                  {busy ? 'Creating Account...' : 'Create Sync Account'}
                 </button>
               </form>
             )}
 
             {view === 'forgot' && (
               <form onSubmit={(e) => void handleForgot(e)} className="space-y-3">
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Enter your email to receive a password reset link. Note: resetting your login password
-                  does not reset your end-to-end Encryption Passphrase (use your Recovery Key for that).
+                <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                  Enter your email to receive a password reset link. Resetting your login password
+                  does not reset your separate Vault passphrase.
                 </p>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     Email Address
                   </label>
                   <input
@@ -580,7 +578,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="you@example.com"
                     required
                     disabled={!supabaseAvailable}
-                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none disabled:opacity-50"
                   />
                 </div>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -590,7 +588,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={busy || !supabaseAvailable}
-                  className="w-full rounded-lg bg-slate-900 dark:bg-slate-100 py-2.5 text-xs font-semibold text-white dark:text-slate-900 hover:opacity-90 disabled:opacity-45 cursor-pointer"
+                  className="w-full bg-neutral-950 dark:bg-white py-2.5 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 disabled:opacity-45 cursor-pointer"
                 >
                   {busy ? 'Sending...' : 'Send Reset Link'}
                 </button>
@@ -598,14 +596,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             {/* Always allow continuing locally */}
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
+            <div className="border-t border-neutral-200 dark:border-neutral-800 pt-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 border border-neutral-300 dark:border-neutral-700 px-4 py-2 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
               >
-                <UserCheck className="w-3.5 h-3.5 text-slate-500" />
-                <span>Continue Without Account (Guest Mode)</span>
+                <UserCheck className="w-3.5 h-3.5 text-neutral-500" />
+                <span>Continue Without Account</span>
               </button>
             </div>
           </div>

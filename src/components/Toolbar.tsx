@@ -5,7 +5,6 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  BookOpen,
   Italic,
   Link2,
   List,
@@ -15,7 +14,6 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  SpellCheck,
   Strikethrough,
   Underline,
   Undo2,
@@ -50,9 +48,17 @@ const SCOPE_OPTIONS: Array<{ value: FocusScope; label: string }> = [
 ];
 
 const AUTOCORRECT_OPTIONS: Array<{ value: AutocorrectMode; label: string; title: string }> = [
-  { value: 'auto', label: 'Auto-Fix', title: 'Offline autocorrect on Space & punctuation (ideal with Shield On)' },
-  { value: 'underline', label: 'Underline', title: 'Wavy spellcheck underlines with click-to-correct' },
-  { value: 'off', label: 'Off', title: 'Disable offline spellcheck and autocorrect' },
+  {
+    value: 'auto',
+    label: 'Auto-Fix',
+    title: 'Automatically fix common typos offline on Space or punctuation',
+  },
+  {
+    value: 'underline',
+    label: 'Underline',
+    title: 'Underline unrecognized words with click-to-correct suggestions',
+  },
+  { value: 'off', label: 'Off', title: 'Turn off spellcheck and autocorrect' },
 ];
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -82,8 +88,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const { vaultEnabled, unlocked } = useVaultStore();
   const { zenMode, setZenMode, findOpen, setFindOpen } = useWorkspaceStore();
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dictOpen, setDictOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsTab, setOptionsTab] = useState<'shield' | 'dictionary'>('shield');
   const [newDictWord, setNewDictWord] = useState('');
   const [linkPromptOpen, setLinkPromptOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -178,22 +184,22 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   };
 
   const btnCls = (active: boolean) =>
-    `rounded-md p-1.5 transition-colors shrink-0 cursor-pointer ${
+    `p-1.5 border transition-colors shrink-0 cursor-pointer ${
       active
-        ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300'
-        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        ? 'border-indigo-700/35 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+        : 'border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
     }`;
 
   return (
-    <div className="relative border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 px-3 sm:px-5 py-1.5">
+    <div className="relative border-b border-neutral-200 dark:border-neutral-800 bg-[#FAFAFA] dark:bg-[#0A0A0A] px-3 sm:px-5 py-1.5">
       <div className="flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
-        {/* Left: Google Docs-style Rich-Text Formatting Controls */}
+        {/* Left: Essential Rich-Text Formatting */}
         <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => editor?.chain().focus().undo().run()}
             disabled={!editor?.can().undo()}
-            className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="p-1.5 border border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 disabled:opacity-35 cursor-pointer"
             title="Undo (Ctrl+Z)"
             aria-label="Undo"
           >
@@ -203,20 +209,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             type="button"
             onClick={() => editor?.chain().focus().redo().run()}
             disabled={!editor?.can().redo()}
-            className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="p-1.5 border border-transparent text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 disabled:opacity-35 cursor-pointer"
             title="Redo (Ctrl+Y)"
             aria-label="Redo"
           >
             <Redo2 className="w-4 h-4" />
           </button>
 
-          <div className="mx-1.5 h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <div className="mx-1.5 h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <select
             value={currentHeading}
             onChange={(e) => handleHeadingChange(e.target.value)}
             aria-label="Text style"
-            className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+            className="border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-700 cursor-pointer"
           >
             <option value="0">Normal</option>
             <option value="1">Heading 1</option>
@@ -224,7 +230,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <option value="3">Heading 3</option>
           </select>
 
-          <div className="mx-1.5 h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <div className="mx-1.5 h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <button
             type="button"
@@ -263,7 +269,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <Strikethrough className="w-4 h-4" />
           </button>
 
-          <div className="mx-1.5 h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <div className="mx-1.5 h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <button
             type="button"
@@ -293,7 +299,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <AlignRight className="w-4 h-4" />
           </button>
 
-          <div className="mx-1.5 h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <div className="mx-1.5 h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <button
             type="button"
@@ -314,7 +320,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <ListOrdered className="w-4 h-4" />
           </button>
 
-          <div className="mx-1.5 h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <div className="mx-1.5 h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <button
             type="button"
@@ -344,88 +350,67 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             type="button"
             onClick={() => setZenMode(true)}
             className={btnCls(false)}
-            title="Focus / Zen Mode"
+            title="Focus Mode"
             aria-label="Focus Mode"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Right: Offline Autocorrect + Screen Shield Style & Caret Focus Window Controls */}
-        <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-slate-200 dark:border-slate-700">
-          {/* 3-Way Offline Autocorrect Mode Switch */}
-          <div className="flex items-center gap-1 shrink-0">
-            <SpellCheck className="w-3.5 h-3.5 text-slate-400 hidden lg:block" aria-hidden="true" />
-            <div
-              className="flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5"
-              role="group"
-              aria-label="Offline autocorrect mode"
-            >
-              {AUTOCORRECT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  title={opt.title}
-                  onClick={() => setAutocorrectMode(opt.value)}
-                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    autocorrectMode === opt.value
-                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setInputScript(inputScript === 'kn' ? 'en' : 'kn')}
-              aria-pressed={inputScript === 'kn'}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                inputScript === 'kn'
-                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title="Toggle offline Kanglish to Kannada transliteration (type e.g. namaskara + Space)"
-            >
-              <span>{inputScript === 'kn' ? 'KN · ಕನ್ನಡ' : 'KN'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDictOpen((v) => !v);
-                setSettingsOpen(false);
-              }}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                dictOpen
-                  ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title="Personal Dictionary (auto-learns reverted words)"
-              aria-label="Personal Dictionary"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden md:inline tabular-nums">Dict ({personalWords.length})</span>
-            </button>
+        {/* Right: Typing Assist & Screen Shield Controls */}
+        <div className="flex items-center gap-2 shrink-0 pl-2 border-l border-neutral-300 dark:border-neutral-700">
+          <div
+            className="flex items-center border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5"
+            role="group"
+            aria-label="Offline autocorrect mode"
+          >
+            {AUTOCORRECT_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                title={opt.title}
+                onClick={() => setAutocorrectMode(opt.value)}
+                className={`px-2 py-1 text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  autocorrectMode === opt.value
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white font-medium'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
-          <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <button
+            type="button"
+            onClick={() => setInputScript(inputScript === 'kn' ? 'en' : 'kn')}
+            aria-pressed={inputScript === 'kn'}
+            className={`inline-flex items-center gap-1 border px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              inputScript === 'kn'
+                ? 'border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'
+                : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+            }`}
+            title="Toggle Kanglish to Kannada typing (e.g. namaskara + Space)"
+          >
+            <span>{inputScript === 'kn' ? 'KN · ಕನ್ನಡ' : 'KN'}</span>
+          </button>
+
+          <div className="h-4 w-px bg-neutral-300 dark:bg-neutral-700 shrink-0" />
 
           <div
-            className="flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5"
+            className="flex items-center border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5"
             role="group"
-            aria-label="Privacy visual style"
+            aria-label="Screen Shield visual style"
           >
             {STYLE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => setStyle(opt.value)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 py-1 text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   style === opt.value
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white font-medium'
                 }`}
               >
                 {opt.label}
@@ -437,9 +422,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <select
               value={revealScope}
               onChange={(e) => setRevealScope(e.target.value as FocusScope)}
-              aria-label="Caret focus reveal window"
-              title="Active Caret Focus Window size"
-              className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              aria-label="Readable focus window"
+              title="How many words stay readable around your cursor"
+              className="border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-700 cursor-pointer"
             >
               {SCOPE_OPTIONS.map((s) => (
                 <option key={s.value} value={s.value}>
@@ -451,7 +436,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
           {style === 'blur' && (
             <div className="hidden md:flex items-center gap-1.5 px-1">
-              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+              <span className="text-xs font-mono text-neutral-600 dark:text-neutral-400 tabular-nums whitespace-nowrap">
                 {blurPx}px
               </span>
               <input
@@ -462,29 +447,31 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 value={blurPx}
                 onChange={(e) => setBlurPx(Number(e.target.value))}
                 aria-label="Blur strength"
-                className="w-16 accent-indigo-600 cursor-pointer"
+                className="w-16 accent-indigo-700 cursor-pointer"
               />
             </div>
           )}
 
           <button
             type="button"
-            onClick={() => {
-              setSettingsOpen((v) => !v);
-              setDictOpen(false);
-            }}
-            className={btnCls(settingsOpen)}
-            title="Screen Shield options"
-            aria-label="Screen Shield options"
+            onClick={() => setOptionsOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              optionsOpen
+                ? 'border-indigo-700 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+            }`}
+            title="Shield Options & Personal Dictionary"
+            aria-label="Shield Options & Personal Dictionary"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Options</span>
           </button>
         </div>
       </div>
 
       {/* Inline Link Editor Popover */}
       {linkPromptOpen && (
-        <div className="mt-2 flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 shadow-md max-w-md">
+        <div className="mt-2 flex items-center gap-2 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-2 max-w-md">
           <input
             type="url"
             value={linkUrl}
@@ -495,12 +482,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             }}
             placeholder="https://example.com"
             autoFocus
-            className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+            className="flex-1 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-2.5 py-1 text-xs text-neutral-950 dark:text-neutral-100 focus:outline-none focus:border-indigo-700"
           />
           <button
             type="button"
             onClick={applyLink}
-            className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 cursor-pointer"
+            className="bg-indigo-700 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-800 cursor-pointer"
           >
             Apply
           </button>
@@ -510,148 +497,167 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               editor?.chain().focus().unsetLink().run();
               setLinkPromptOpen(false);
             }}
-            className="rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="border border-neutral-300 dark:border-neutral-700 px-2.5 py-1 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
           >
             Remove
           </button>
         </div>
       )}
 
-      {/* Personal Dictionary Popover */}
-      {dictOpen && (
-        <div className="absolute right-12 top-full z-30 mt-1.5 w-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Personal Dictionary ({personalWords.length})
-            </span>
+      {/* Unified Options Popover (Shield Controls + Personal Dictionary) */}
+      {optionsOpen && (
+        <div className="absolute right-4 top-full z-30 mt-1.5 w-80 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-4">
+          <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2.5">
+            <div className="flex items-center border border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setOptionsTab('shield')}
+                className={`px-2.5 py-1 transition-colors cursor-pointer ${
+                  optionsTab === 'shield'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400'
+                }`}
+              >
+                Shield
+              </button>
+              <button
+                type="button"
+                onClick={() => setOptionsTab('dictionary')}
+                className={`px-2.5 py-1 transition-colors cursor-pointer tabular-nums ${
+                  optionsTab === 'dictionary'
+                    ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
+                    : 'text-neutral-600 dark:text-neutral-400'
+                }`}
+              >
+                Dictionary ({personalWords.length})
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => setDictOpen(false)}
-              className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              aria-label="Close Personal Dictionary"
+              onClick={() => setOptionsOpen(false)}
+              className="p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+              aria-label="Close options"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Reverting a correction twice with Backspace adds the word here automatically.{' '}
-            {vaultEnabled ? 'Encrypted in Vault.' : 'Saved locally.'}
-          </p>
 
-          <form onSubmit={(e) => void handleAddPersonalWord(e)} className="mt-2.5 flex gap-1.5">
-            <input
-              type="text"
-              value={newDictWord}
-              onChange={(e) => setNewDictWord(e.target.value)}
-              placeholder="Add name, slang, or term..."
-              disabled={vaultEnabled && !unlocked}
-              className="flex-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={vaultEnabled && !unlocked}
-              className="rounded-md bg-slate-900 dark:bg-slate-100 px-2.5 py-1 text-xs font-semibold text-white dark:text-slate-900 hover:opacity-90 disabled:opacity-40 cursor-pointer"
-            >
-              Add
-            </button>
-          </form>
-
-          <div className="mt-3 max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-            {personalWords.length === 0 ? (
-              <p className="py-3 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                No custom words saved yet.
-              </p>
-            ) : (
-              personalWords.map((word) => (
-                <div key={word} className="flex items-center justify-between py-1.5 text-xs">
-                  <span className="text-slate-800 dark:text-slate-200 font-medium">{word}</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleRemovePersonalWord(word)}
-                    className="rounded p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                    aria-label={`Remove ${word}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Shield Preferences Popover */}
-      {settingsOpen && (
-        <div className="absolute right-4 top-full z-30 mt-1.5 w-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Screen Shield Controls
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {shieldOn ? 'Active' : 'Paused'}
-            </span>
-          </div>
-
-          <div className="mt-3 space-y-3 text-xs">
-            <label className="flex items-start justify-between gap-3 cursor-pointer">
-              <div>
-                <div className="font-medium text-slate-800 dark:text-slate-200">
-                  Clipboard Guard
-                </div>
-                <div className="text-slate-500 dark:text-slate-400">
-                  Block plaintext OS clipboard writes while Shield is active.
-                </div>
+          {optionsTab === 'shield' ? (
+            <div className="mt-3 space-y-3 text-xs">
+              <div className="flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                <span>Screen Shield</span>
+                <span className={shieldOn ? 'text-indigo-700 dark:text-indigo-400 font-semibold' : ''}>
+                  {shieldOn ? 'ON' : 'OFF'}
+                </span>
               </div>
-              <input
-                type="checkbox"
-                checked={blockExternalCopy}
-                onChange={(e) => setBlockExternalCopy(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-indigo-600 cursor-pointer"
-              />
-            </label>
 
-            <label className="flex items-start justify-between gap-3 cursor-pointer">
-              <div>
-                <div className="font-medium text-slate-800 dark:text-slate-200">
-                  Mute Screen-Reader Output
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+                    Clipboard Guard
+                  </div>
+                  <div className="text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                    Avoid copying plain text to your device clipboard while Shield is on.
+                  </div>
                 </div>
-                <div className="text-slate-500 dark:text-slate-400">
-                  Prevent speech output in public when Shield is on (wear headphones when off).
+                <input
+                  type="checkbox"
+                  checked={blockExternalCopy}
+                  onChange={(e) => setBlockExternalCopy(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-indigo-700 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="font-semibold text-neutral-900 dark:text-neutral-100">
+                    Mute Screen-Reader Output
+                  </div>
+                  <div className="text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                    Silence spoken accessibility output in public when Shield is on.
+                  </div>
                 </div>
+                <input
+                  type="checkbox"
+                  checked={suppressScreenReader}
+                  onChange={(e) => setSuppressScreenReader(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-indigo-700 cursor-pointer"
+                />
+              </label>
+
+              <div className="pt-2.5 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReshuffleFonts();
+                    setOptionsOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 px-2.5 py-1.5 font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh Mask
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    onOpenSecurityModel();
+                  }}
+                  className="text-indigo-700 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
+                >
+                  Privacy Guide
+                </button>
               </div>
-              <input
-                type="checkbox"
-                checked={suppressScreenReader}
-                onChange={(e) => setSuppressScreenReader(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-indigo-600 cursor-pointer"
-              />
-            </label>
-
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onReshuffleFonts();
-                  setSettingsOpen(false);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Reshuffle Glyphs
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onOpenSecurityModel();
-                }}
-                className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline cursor-pointer"
-              >
-                Security Model
-              </button>
             </div>
-          </div>
+          ) : (
+            <div className="mt-3 text-xs">
+              <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                Undo an auto-fix twice with Backspace to save a word automatically.{' '}
+                {vaultEnabled ? 'Encrypted in Vault.' : 'Saved on this device.'}
+              </p>
+
+              <form onSubmit={(e) => void handleAddPersonalWord(e)} className="mt-2.5 flex gap-1.5">
+                <input
+                  type="text"
+                  value={newDictWord}
+                  onChange={(e) => setNewDictWord(e.target.value)}
+                  placeholder="Add name, slang, or term..."
+                  disabled={vaultEnabled && !unlocked}
+                  className="flex-1 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-2.5 py-1 text-xs text-neutral-950 dark:text-neutral-100 focus:border-indigo-700 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={vaultEnabled && !unlocked}
+                  className="bg-neutral-950 dark:bg-white px-2.5 py-1 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                >
+                  Add
+                </button>
+              </form>
+
+              <div className="mt-3 max-h-40 overflow-y-auto divide-y divide-neutral-200 dark:divide-neutral-800">
+                {personalWords.length === 0 ? (
+                  <p className="py-3 text-center text-[11px] text-neutral-400 dark:text-neutral-500">
+                    No custom words saved yet.
+                  </p>
+                ) : (
+                  personalWords.map((word) => (
+                    <div key={word} className="flex items-center justify-between py-1.5 text-xs">
+                      <span className="text-neutral-900 dark:text-neutral-200 font-medium">{word}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemovePersonalWord(word)}
+                        className="p-1 text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                        aria-label={`Remove ${word}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
