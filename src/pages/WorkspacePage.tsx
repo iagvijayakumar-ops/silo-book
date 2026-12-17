@@ -1,48 +1,50 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
-import { AuthModal, type AuthModalView } from '../components/AuthModal';
-import { ConflictModal } from '../components/ConflictModal';
+import { AlertTriangle, Lock, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { DocumentSidebar } from '../components/DocumentSidebar';
 import { EditorCanvas } from '../components/EditorCanvas';
 import { ExportModal } from '../components/ExportModal';
 import { HeaderBar } from '../components/HeaderBar';
+import { KeyboardShortcutsModal } from '../components/KeyboardShortcutsModal';
+import { MenuBar } from '../components/MenuBar';
+import { MobileBottomToolbar } from '../components/MobileBottomToolbar';
+import { MobileHeader } from '../components/MobileHeader';
+import { PageSetupModal } from '../components/PageSetupModal';
+import { PersonalDictModal } from '../components/PersonalDictModal';
 import { SecurityModelModal } from '../components/SecurityModelModal';
-import { SettingsModal } from '../components/SettingsModal';
 import { Toolbar } from '../components/Toolbar';
 import { VaultModal } from '../components/VaultModal';
+import { VersionHistoryModal } from '../components/VersionHistoryModal';
+import { WelcomeTipsOverlay } from '../components/WelcomeTipsOverlay';
+import { WordCountModal } from '../components/WordCountModal';
 import { autocorrectEngine } from '../editor/autocorrect/engine';
 import { countWordsAndGraphemes } from '../editor/core/segmenter';
 import { DEFAULT_WELCOME_DOC, type DocTemplate } from '../editor/core/templates';
-import { consumeHeroDraftForEditor } from '../router/navigation';
-import { authService, toAccountSummary } from '../services/authService';
-import { syncService, type GuestMigrationSummary } from '../services/syncService';
 import { autosaveController } from '../storage/autosave';
 import {
+  DEFAULT_PAGE_SETUP,
   db,
-  getSyncState,
   getVaultMeta,
+  purgeExpiredTrash,
   restoreDocumentCrashSafe,
   saveDocumentCrashSafe,
   saveFolderCrashSafe,
-  saveVaultMeta,
   softDeleteDocumentCrashSafe,
   softDeleteFolderCrashSafe,
-  updateSyncState,
-  type ConflictRecord,
+  toggleStarDocument,
+  updateDocumentPageSetup,
+  type DocumentPageSetup,
   type FolderRecord,
   type StoredDocumentRecord,
 } from '../storage/db';
+import { importDocumentFile } from '../storage/documentImport';
 import { loadPersonalDictionary } from '../storage/personalDictionary';
 import { extractPlainTextFromJSON, requestAndInspectStorage } from '../storage/persistence';
+import { createDocumentSnapshot, type DecryptedSnapshot } from '../storage/snapshots';
+import { usePrivacyStore, useVaultStore, useWorkspaceStore } from '../state/useStores';
 import {
-  useAuthSyncStore,
-  usePrivacyStore,
-  useVaultStore,
-  useWorkspaceStore,
-} from '../state/useStores';
-import {
+  initSpellKanglishWorker,
   initializeShuffledPrivacyFonts,
   workerDecryptDoc,
   workerEncryptDoc,
@@ -54,29 +56,22 @@ interface WorkspacePageProps {
   pwaNeedRefresh: boolean;
   onDismissPwaRefresh: () => void;
   onTriggerPwaRefresh: () => void;
-  recoverySignal: number;
-}
-
-function textToTipTapContent(rawText: string): JSONContent {
-  const lines = rawText.split(/\r?\n/);
-  const paragraphs = lines.map((line) =>
-    line.trim().length > 0
-      ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
-      : { type: 'paragraph' },
-  );
-  return {
-    type: 'doc',
-    content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }],
-  };
 }
 
 export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   pwaNeedRefresh,
   onDismissPwaRefresh,
   onTriggerPwaRefresh,
-  recoverySignal,
 }) => {
-  const { toggleEnabled, setFontsReady, bumpDictVersion, setPersonalWords } = usePrivacyStore();
+  const {
+    setEnabled,
+    toggleEnabled,
+    inputScript,
+    setInputScript,
+    setFontsReady,
+    bumpDictVersion,
+    setPersonalWords,
+  } = usePrivacyStore();
   const {
     vaultEnabled,
     unlocked,
@@ -87,84 +82,59 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     touchActivity,
   } = useVaultStore();
   const {
-    account,
-    autoSyncEnabled,
-    setAccount,
-    setSyncStatus,
-    setCloudKeyMissingOnServer,
-  } = useAuthSyncStore();
-  const {
     activeDocId,
     saveState,
     saveError,
+    pageSetup,
+    counts,
+    storageInfo,
+    welcomeTipsDismissed,
+    safariBannerDismissed,
     setActiveDocId,
     setSaveState,
     setFindOpen,
+    setPageSetup,
     setStorageInfo,
     updateSearchIndexEntry,
     clearSearchIndex,
+    dismissWelcomeTips,
+    dismissSafariBanner,
   } = useWorkspaceStore();
 
   const documents = useLiveQuery(() => db.documents.toArray(), [], [] as StoredDocumentRecord[]);
   const folders = useLiveQuery(() => db.folders.toArray(), [], [] as FolderRecord[]);
-  const unresolvedConflicts = useLiveQuery(
-    () => db.conflicts.filter((c) => !c.resolved).toArray(),
-    [],
-    [] as ConflictRecord[],
-  );
 
   const [booting, setBooting] = useState(true);
   const [activeDocContent, setActiveDocContent] = useState<JSONContent | null>(null);
   const [activeDocTitle, setActiveDocTitle] = useState('');
   const [activeDocCreatedAt, setActiveDocCreatedAt] = useState(Date.now());
   const [activeDocFolderId, setActiveDocFolderId] = useState<string | null>(null);
+  const [activeDocStarred, setActiveDocStarred] = useState(false);
 
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalView, setAuthModalView] = useState<AuthModalView>('signin');
-  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
-  const [conflictModalOpen, setConflictModalOpen] = useState(false);
-  const [guestMigrationSummary, setGuestMigrationSummary] =
-    useState<GuestMigrationSummary | null>(null);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  const [wordCountOpen, setWordCountOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [personalDictOpen, setPersonalDictOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const [editorInstance, setEditorInstance] = useState<Editor | null>(null);
-
   const editorRef = useRef<Editor | null>(null);
-  const handledUserIdRef = useRef<string | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingHtmlImportRef = useRef<{ docId: string; html: string } | null>(null);
+  const lastAutoSnapshotHashRef = useRef<string>('');
 
-  useEffect(() => {
-    if (recoverySignal > 0) {
-      setAuthModalView('recovery-reset');
-      setAuthModalOpen(true);
-    }
-  }, [recoverySignal]);
-
-  // Subscribe to SyncService status updates
-  useEffect(() => {
-    const unsub = syncService.subscribe((snapshot) => {
-      setSyncStatus(snapshot);
-    });
-    return unsub;
-  }, [setSyncStatus]);
-
-  // Wire autosave status + background sync trigger
+  // Wire autosave status
   useEffect(() => {
     autosaveController.setListener((status, errMsg) => {
       setSaveState(status, errMsg ?? null);
     });
-    autosaveController.setOnSavedHook((_docId, queued) => {
-      const authState = useAuthSyncStore.getState();
-      if (queued && authState.autoSyncEnabled && authState.account?.userId) {
-        void syncService.syncNow(authState.account.userId);
-      } else {
-        void syncService.getStatus(authState.account?.userId ?? null);
-      }
-    });
     return () => {
       autosaveController.setListener(null);
-      autosaveController.setOnSavedHook(null);
     };
   }, [setSaveState]);
 
@@ -192,10 +162,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           }
         }
       } else {
-        content = record.plainContent ?? record.prevPlainContent ?? {
-          type: 'doc',
-          content: [{ type: 'paragraph' }],
-        };
+        content = record.plainContent ??
+          record.prevPlainContent ?? {
+            type: 'doc',
+            content: [{ type: 'paragraph' }],
+          };
       }
 
       if (content) {
@@ -203,11 +174,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         setActiveDocTitle(record.title);
         setActiveDocCreatedAt(record.createdAt);
         setActiveDocFolderId(record.folderId ?? null);
+        setActiveDocStarred(Boolean(record.starred));
+        setPageSetup(record.pageSetup ?? DEFAULT_PAGE_SETUP);
         setActiveDocContent(content);
+        lastAutoSnapshotHashRef.current = `${record.id}:${JSON.stringify(content)}`;
         updateSearchIndexEntry(record.id, extractPlainTextFromJSON(content));
       }
     },
-    [setActiveDocId, updateSearchIndexEntry],
+    [setActiveDocId, setPageSetup, updateSearchIndexEntry],
   );
 
   const refreshUnlockedDocuments = useCallback(async () => {
@@ -242,95 +216,23 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   }, [activeDocId, loadDocumentIntoEditor, setActiveDocId, setPersonalWords, updateSearchIndexEntry]);
 
-  const checkGuestMigrationPrompt = useCallback(async (userId: string) => {
-    const syncState = await getSyncState();
-    if (syncState.migratedGuestUserIds.includes(userId)) {
-      return;
-    }
-    const summary = await syncService.inspectGuestDataForMigration();
-    if (summary.guestDocCount > 0 || summary.guestFolderCount > 0) {
-      setGuestMigrationSummary(summary);
-      setAuthModalView('guest-migration');
-      setAuthModalOpen(true);
-    }
-  }, []);
-
-  const handleSessionEstablished = useCallback(
-    async (userId: string) => {
-      if (handledUserIdRef.current === userId) {
-        return;
-      }
-      handledUserIdRef.current = userId;
-
-      if (syncService.hasBackend()) {
-        await syncService.registerCurrentDevice(userId).catch(() => null);
-      }
-
-      const remoteKey = await syncService.fetchCloudEncryptionKey(userId).catch(() => null);
-      const hasActiveKey = await workerHasCryptoKey().catch(() => false);
-
-      if (remoteKey) {
-        setCloudKeyMissingOnServer(false);
-        setVaultEnabled(true);
-        await saveVaultMeta({
-          id: 'primary',
-          enabled: true,
-          header: remoteKey.wrapped_master_key,
-          updatedAt: Date.now(),
-        });
-
-        if (!hasActiveKey) {
-          setUnlocked(false);
-          setVaultModalOpen(true);
-          await syncService.getStatus(userId);
-          return;
-        }
-        setUnlocked(true);
-      } else if (syncService.hasBackend()) {
-        const localMeta = await getVaultMeta();
-        if (localMeta?.enabled && localMeta.header && hasActiveKey) {
-          setCloudKeyMissingOnServer(true);
-          setVaultModalOpen(true);
-          await syncService.getStatus(userId);
-          return;
-        }
-        setCloudKeyMissingOnServer(true);
-        setVaultModalOpen(true);
-        await syncService.getStatus(userId);
-        return;
-      }
-
-      await refreshUnlockedDocuments();
-      if (useAuthSyncStore.getState().autoSyncEnabled) {
-        await syncService.syncNow(userId);
-        await refreshUnlockedDocuments();
-      }
-      await checkGuestMigrationPrompt(userId);
-    },
-    [
-      checkGuestMigrationPrompt,
-      refreshUnlockedDocuments,
-      setCloudKeyMissingOnServer,
-      setUnlocked,
-      setVaultEnabled,
-    ],
-  );
-
-  // Initial Workspace Boot: Fonts, Autocorrect, Storage, Vault, Supabase Session
+  // 100% Offline Boot: Trash retention purge, fonts, dictionaries, storage persistence, local docs
   useEffect(() => {
     let mounted = true;
     const boot = async () => {
       try {
+        await purgeExpiredTrash(7).catch(() => 0);
+
+        void initSpellKanglishWorker().catch(() => {});
         void autocorrectEngine.initialize().then(() => {
           if (mounted) bumpDictVersion();
         });
 
-        const [shuffleMs, storage, vaultMeta, existingDocs, sessionResult] = await Promise.all([
+        const [shuffleMs, storage, vaultMeta, existingDocs] = await Promise.all([
           initializeShuffledPrivacyFonts().catch(() => null),
           requestAndInspectStorage(),
           getVaultMeta(),
           db.documents.toArray(),
-          authService.restoreSession(),
         ]);
 
         if (!mounted) return;
@@ -341,11 +243,6 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         setStorageInfo(storage);
 
         const activeDocs = existingDocs.filter((d) => !d.deletedAt);
-        const sessionUser = sessionResult.data?.user ?? null;
-        const accountSummary = toAccountSummary(sessionUser);
-        setAccount(accountSummary);
-
-        const heroDraft = consumeHeroDraftForEditor();
 
         if (vaultMeta?.enabled) {
           const hasKey = await workerHasCryptoKey().catch(() => false);
@@ -362,42 +259,26 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           const personal = await loadPersonalDictionary(false, true);
           if (mounted) setPersonalWords(personal);
 
-          if (heroDraft && heroDraft.trim().length > 0) {
-            const content = textToTipTapContent(heroDraft);
-            const { words } = countWordsAndGraphemes(heroDraft);
+          if (activeDocs.length === 0) {
+            const text = extractPlainTextFromJSON(DEFAULT_WELCOME_DOC.content);
+            const { words } = countWordsAndGraphemes(text);
             const now = Date.now();
-            const draftRecord: StoredDocumentRecord = {
+            const welcomeRecord: StoredDocumentRecord = {
               id: crypto.randomUUID(),
-              title: 'Live Demo Draft',
+              title: DEFAULT_WELCOME_DOC.title,
               createdAt: now,
               updatedAt: now,
               wordCount: words,
               encrypted: false,
               schemaVersion: 1,
-              plainContent: content,
-              folderId: null,
-              deletedAt: null,
-              syncStatus: 'local-only',
-            };
-            await saveDocumentCrashSafe(draftRecord, { queueForSync: false });
-            await loadDocumentIntoEditor(draftRecord);
-          } else if (activeDocs.length === 0) {
-            const text = extractPlainTextFromJSON(DEFAULT_WELCOME_DOC.content);
-            const { words } = countWordsAndGraphemes(text);
-            const welcomeRecord: StoredDocumentRecord = {
-              id: crypto.randomUUID(),
-              title: DEFAULT_WELCOME_DOC.title,
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              wordCount: words,
-              encrypted: false,
-              schemaVersion: 1,
               plainContent: DEFAULT_WELCOME_DOC.content,
+              starred: false,
+              pageSetup: DEFAULT_PAGE_SETUP,
               folderId: null,
               deletedAt: null,
               syncStatus: 'local-only',
             };
-            await saveDocumentCrashSafe(welcomeRecord, { queueForSync: false });
+            await saveDocumentCrashSafe(welcomeRecord);
             await loadDocumentIntoEditor(welcomeRecord);
           } else {
             const sorted = [...activeDocs].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -408,12 +289,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               }
             }
           }
-        }
 
-        if (accountSummary) {
-          await handleSessionEstablished(accountSummary.userId);
-        } else {
-          await syncService.getStatus(null);
+          if (mounted && !useWorkspaceStore.getState().welcomeTipsDismissed) {
+            setWelcomeOpen(true);
+          }
         }
       } finally {
         if (mounted) setBooting(false);
@@ -428,50 +307,6 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // React to workspace auth events (e.g. inline AuthModal sign-in or sign-out)
-  useEffect(() => {
-    if (account?.userId) {
-      setAuthModalOpen((prevOpen) => (authModalView === 'recovery-reset' ? prevOpen : false));
-      void handleSessionEstablished(account.userId);
-    } else {
-      handledUserIdRef.current = null;
-      setCloudKeyMissingOnServer(false);
-      void syncService.getStatus(null);
-    }
-  }, [account?.userId, authModalView, handleSessionEstablished, setCloudKeyMissingOnServer]);
-
-  // Network & Visibility sync triggers
-  useEffect(() => {
-    const triggerSyncIfEligible = () => {
-      const { account: curAccount, autoSyncEnabled: enabled } = useAuthSyncStore.getState();
-      if (curAccount?.userId && enabled) {
-        void syncService.syncNow(curAccount.userId).then(() => refreshUnlockedDocuments());
-      } else {
-        void syncService.getStatus(curAccount?.userId ?? null);
-      }
-    };
-
-    const handleOffline = () => {
-      const curAccount = useAuthSyncStore.getState().account;
-      void syncService.getStatus(curAccount?.userId ?? null);
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        triggerSyncIfEligible();
-      }
-    };
-
-    window.addEventListener('online', triggerSyncIfEligible);
-    window.addEventListener('offline', handleOffline);
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      window.removeEventListener('online', triggerSyncIfEligible);
-      window.removeEventListener('offline', handleOffline);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [refreshUnlockedDocuments]);
-
   const handleLockVaultNow = useCallback(async () => {
     await autosaveController.flush();
     autosaveController.cancel();
@@ -482,10 +317,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     setActiveDocContent(null);
     clearSearchIndex();
     setVaultModalOpen(true);
-    await syncService.getStatus(useAuthSyncStore.getState().account?.userId ?? null);
   }, [clearSearchIndex, setPersonalWords, setUnlocked]);
 
-  // Inactivity Auto-Lock Timer when Vault is enabled & unlocked
+  // Inactivity Auto-Lock Timer when Password Lock is enabled & unlocked
   useEffect(() => {
     if (!vaultEnabled || !unlocked || autoLockMinutes <= 0) return;
     const interval = window.setInterval(() => {
@@ -495,6 +329,30 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }, 15_000);
     return () => window.clearInterval(interval);
   }, [vaultEnabled, unlocked, autoLockMinutes, lastActivityAt, handleLockVaultNow]);
+
+  // Automatic 15-minute local version snapshots
+  useEffect(() => {
+    if (!activeDocId || (vaultEnabled && !unlocked)) return;
+    const timer = window.setInterval(() => {
+      const content = editorRef.current?.getJSON() ?? activeDocContent;
+      if (!content) return;
+      const sig = `${activeDocId}:${JSON.stringify(content)}`;
+      if (sig === lastAutoSnapshotHashRef.current) return;
+      lastAutoSnapshotHashRef.current = sig;
+      const text = extractPlainTextFromJSON(content);
+      const { words } = countWordsAndGraphemes(text);
+      void createDocumentSnapshot({
+        docId: activeDocId,
+        title: activeDocTitle || 'Untitled Document',
+        wordCount: words,
+        content,
+        encrypted: vaultEnabled,
+        isManual: false,
+      });
+    }, 15 * 60_000);
+
+    return () => window.clearInterval(timer);
+  }, [activeDocId, activeDocContent, activeDocTitle, vaultEnabled, unlocked]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -511,9 +369,21 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         return;
       }
 
+      if (e.altKey && !isMod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setInputScript(inputScript === 'kn' ? 'en' : 'kn');
+        return;
+      }
+
       if (isMod && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        setFindOpen(true);
+        setFindOpen(true, false);
+        return;
+      }
+
+      if (isMod && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        setFindOpen(true, true);
         return;
       }
 
@@ -525,7 +395,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setFindOpen, toggleEnabled, touchActivity]);
+  }, [inputScript, setFindOpen, setInputScript, toggleEnabled, touchActivity]);
 
   const handleReshuffleFonts = async () => {
     const ms = await initializeShuffledPrivacyFonts();
@@ -548,8 +418,6 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     const now = Date.now();
     const text = extractPlainTextFromJSON(template.content);
     const { words } = countWordsAndGraphemes(text);
-    const ownerUserId = account?.userId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
 
     let record: StoredDocumentRecord;
     if (vaultEnabled) {
@@ -564,10 +432,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         schemaVersion: 1,
         iv,
         ciphertext,
+        starred: false,
+        pageSetup: DEFAULT_PAGE_SETUP,
         folderId,
         deletedAt: null,
-        ownerUserId,
-        syncStatus: queueForSync ? 'pending' : 'local-only',
+        syncStatus: 'local-only',
       };
     } else {
       record = {
@@ -579,17 +448,43 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         encrypted: false,
         schemaVersion: 1,
         plainContent: template.content,
+        starred: false,
+        pageSetup: DEFAULT_PAGE_SETUP,
         folderId,
         deletedAt: null,
-        ownerUserId,
-        syncStatus: queueForSync ? 'pending' : 'local-only',
+        syncStatus: 'local-only',
       };
     }
 
-    await saveDocumentCrashSafe(record, { queueForSync });
+    await saveDocumentCrashSafe(record);
     await loadDocumentIntoEditor(record);
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
+    return record;
+  };
+
+  const handleImportFile = async (file: File) => {
+    if (vaultEnabled && !unlocked) return;
+    setImportError(null);
+    try {
+      const imported = await importDocumentFile(file);
+      const initialContent: JSONContent = imported.content ?? {
+        type: 'doc',
+        content: [{ type: 'paragraph' }],
+      };
+      const created = await handleCreateDoc({
+        id: 'import',
+        label: 'Imported Document',
+        title: imported.title,
+        content: initialContent,
+      });
+      if (created && imported.html) {
+        pendingHtmlImportRef.current = { docId: created.id, html: imported.html };
+        if (editorRef.current) {
+          editorRef.current.commands.setContent(imported.html);
+        }
+      }
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Could not open that file.');
+      window.setTimeout(() => setImportError(null), 4000);
     }
   };
 
@@ -600,7 +495,6 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     if (!content) return;
     const text = extractPlainTextFromJSON(content);
     const { words } = countWordsAndGraphemes(text);
-    const ownerUserId = account?.userId ?? null;
     autosaveController.schedule({
       docId: activeDocId,
       title,
@@ -608,9 +502,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       wordCount: words,
       content,
       encrypted: vaultEnabled,
+      starred: activeDocStarred,
+      pageSetup,
       folderId: activeDocFolderId,
-      ownerUserId,
-      queueForSync: Boolean(ownerUserId && syncService.hasBackend()),
     });
   };
 
@@ -619,7 +513,6 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setActiveDocContent(content);
       if (!activeDocId) return;
       updateSearchIndexEntry(activeDocId, extractPlainTextFromJSON(content));
-      const ownerUserId = useAuthSyncStore.getState().account?.userId ?? null;
       autosaveController.schedule({
         docId: activeDocId,
         title: activeDocTitle,
@@ -627,33 +520,48 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         wordCount,
         content,
         encrypted: vaultEnabled,
+        starred: activeDocStarred,
+        pageSetup,
         folderId: activeDocFolderId,
-        ownerUserId,
-        queueForSync: Boolean(ownerUserId && syncService.hasBackend()),
       });
     },
-    [activeDocId, activeDocTitle, activeDocCreatedAt, activeDocFolderId, vaultEnabled, updateSearchIndexEntry],
+    [
+      activeDocId,
+      activeDocTitle,
+      activeDocCreatedAt,
+      activeDocFolderId,
+      activeDocStarred,
+      pageSetup,
+      vaultEnabled,
+      updateSearchIndexEntry,
+    ],
   );
+
+  const handleToggleStarDoc = async (id: string) => {
+    if (vaultEnabled && !unlocked) return;
+    const next = await toggleStarDocument(id);
+    if (id === activeDocId) {
+      setActiveDocStarred(next);
+    }
+  };
+
+  const handlePageSetupChange = async (next: DocumentPageSetup) => {
+    setPageSetup(next);
+    if (activeDocId) {
+      await updateDocumentPageSetup(activeDocId, next);
+    }
+  };
 
   const handleRenameDoc = async (id: string, newTitle: string) => {
     const existing = await db.documents.get(id);
     if (!existing) return;
-    const ownerUserId = existing.ownerUserId ?? account?.userId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
-    await saveDocumentCrashSafe(
-      {
-        ...existing,
-        title: newTitle,
-        updatedAt: Date.now(),
-        ownerUserId,
-      },
-      { queueForSync },
-    );
+    await saveDocumentCrashSafe({
+      ...existing,
+      title: newTitle,
+      updatedAt: Date.now(),
+    });
     if (id === activeDocId) {
       setActiveDocTitle(newTitle);
-    }
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
     }
   };
 
@@ -669,55 +577,45 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
     const copyId = crypto.randomUUID();
     const now = Date.now();
-    const copyTitle = `${src.title || 'Untitled'} (Copy)`;
-    const ownerUserId = account?.userId ?? src.ownerUserId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
+    const copyTitle = `${src.title || 'Untitled Document'} (Copy)`;
 
     if (vaultEnabled) {
       const { iv, ciphertext } = await workerEncryptDoc(copyId, 1, content);
-      await saveDocumentCrashSafe(
-        {
-          id: copyId,
-          title: copyTitle,
-          createdAt: now,
-          updatedAt: now,
-          wordCount: src.wordCount,
-          encrypted: true,
-          schemaVersion: 1,
-          iv,
-          ciphertext,
-          folderId: src.folderId ?? null,
-          deletedAt: null,
-          ownerUserId,
-        },
-        { queueForSync },
-      );
+      await saveDocumentCrashSafe({
+        id: copyId,
+        title: copyTitle,
+        createdAt: now,
+        updatedAt: now,
+        wordCount: src.wordCount,
+        encrypted: true,
+        schemaVersion: 1,
+        iv,
+        ciphertext,
+        starred: false,
+        pageSetup: src.pageSetup ?? DEFAULT_PAGE_SETUP,
+        folderId: src.folderId ?? null,
+        deletedAt: null,
+      });
     } else {
-      await saveDocumentCrashSafe(
-        {
-          id: copyId,
-          title: copyTitle,
-          createdAt: now,
-          updatedAt: now,
-          wordCount: src.wordCount,
-          encrypted: false,
-          schemaVersion: 1,
-          plainContent: content,
-          folderId: src.folderId ?? null,
-          deletedAt: null,
-          ownerUserId,
-        },
-        { queueForSync },
-      );
-    }
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
+      await saveDocumentCrashSafe({
+        id: copyId,
+        title: copyTitle,
+        createdAt: now,
+        updatedAt: now,
+        wordCount: src.wordCount,
+        encrypted: false,
+        schemaVersion: 1,
+        plainContent: content,
+        starred: false,
+        pageSetup: src.pageSetup ?? DEFAULT_PAGE_SETUP,
+        folderId: src.folderId ?? null,
+        deletedAt: null,
+      });
     }
   };
 
   const handleDeleteDoc = async (id: string) => {
-    const queueForSync = Boolean(account?.userId && syncService.hasBackend());
-    await softDeleteDocumentCrashSafe(id, { queueForSync });
+    await softDeleteDocumentCrashSafe(id);
     const remaining = (await db.documents.toArray()).filter((d) => !d.deletedAt);
     if (remaining.length === 0) {
       await handleCreateDoc({
@@ -730,162 +628,100 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       const sorted = [...remaining].sort((a, b) => b.updatedAt - a.updatedAt);
       await loadDocumentIntoEditor(sorted[0]);
     }
-    if (queueForSync && autoSyncEnabled && account?.userId) {
-      void syncService.syncNow(account.userId);
-    }
   };
 
   const handleRestoreDoc = async (id: string) => {
-    const queueForSync = Boolean(account?.userId && syncService.hasBackend());
-    await restoreDocumentCrashSafe(id, { queueForSync });
-    if (queueForSync && autoSyncEnabled && account?.userId) {
-      void syncService.syncNow(account.userId);
-    }
+    await restoreDocumentCrashSafe(id);
   };
 
   const handlePermanentDeleteDoc = async (id: string) => {
-    await db.transaction('rw', db.documents, db.syncQueue, async () => {
+    await db.transaction('rw', db.documents, db.snapshots, async () => {
       await db.documents.delete(id);
-      await db.syncQueue.delete(`document:${id}`);
+      await db.snapshots.where('docId').equals(id).delete();
     });
   };
 
   const handleMoveDocToFolder = async (docId: string, folderId: string | null) => {
     const doc = await db.documents.get(docId);
     if (!doc) return;
-    const ownerUserId = doc.ownerUserId ?? account?.userId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
-    await saveDocumentCrashSafe(
-      {
-        ...doc,
-        folderId,
-        updatedAt: Date.now(),
-        ownerUserId,
-      },
-      { queueForSync },
-    );
+    await saveDocumentCrashSafe({
+      ...doc,
+      folderId,
+      updatedAt: Date.now(),
+    });
     if (docId === activeDocId) {
       setActiveDocFolderId(folderId);
-    }
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
     }
   };
 
   const handleCreateFolder = async (name: string) => {
-    const ownerUserId = account?.userId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
     const now = Date.now();
-    await saveFolderCrashSafe(
-      {
-        id: crypto.randomUUID(),
-        name,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-        localVersion: 1,
-        serverVersion: 0,
-        syncStatus: queueForSync ? 'pending' : 'local-only',
-        ownerUserId,
-      },
-      { queueForSync },
-    );
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
-    }
+    await saveFolderCrashSafe({
+      id: crypto.randomUUID(),
+      name,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      localVersion: 1,
+      serverVersion: 0,
+      syncStatus: 'local-only',
+      ownerUserId: null,
+    });
   };
 
   const handleRenameFolder = async (id: string, name: string) => {
     const folder = await db.folders.get(id);
     if (!folder) return;
-    const ownerUserId = folder.ownerUserId ?? account?.userId ?? null;
-    const queueForSync = Boolean(ownerUserId && syncService.hasBackend());
-    await saveFolderCrashSafe(
-      {
-        ...folder,
-        name,
-        updatedAt: Date.now(),
-        ownerUserId,
-      },
-      { queueForSync },
-    );
-    if (queueForSync && autoSyncEnabled && ownerUserId) {
-      void syncService.syncNow(ownerUserId);
-    }
+    await saveFolderCrashSafe({
+      ...folder,
+      name,
+      updatedAt: Date.now(),
+    });
   };
 
   const handleDeleteFolder = async (id: string) => {
-    const queueForSync = Boolean(account?.userId && syncService.hasBackend());
-    await softDeleteFolderCrashSafe(id, { queueForSync });
+    await softDeleteFolderCrashSafe(id);
     if (activeDocFolderId === id) {
       setActiveDocFolderId(null);
     }
-    if (queueForSync && autoSyncEnabled && account?.userId) {
-      void syncService.syncNow(account.userId);
-    }
   };
 
-  const handleVaultReady = async () => {
-    await refreshUnlockedDocuments();
-    const userId = useAuthSyncStore.getState().account?.userId;
-    if (userId) {
-      if (useAuthSyncStore.getState().autoSyncEnabled) {
-        await syncService.syncNow(userId);
-        await refreshUnlockedDocuments();
-      }
-      await checkGuestMigrationPrompt(userId);
-    }
+  const handleCreateManualSnapshot = async () => {
+    if (!activeDocId) return;
+    const content = editorRef.current?.getJSON() ?? activeDocContent;
+    if (!content) return;
+    const text = extractPlainTextFromJSON(content);
+    const { words } = countWordsAndGraphemes(text);
+    await createDocumentSnapshot({
+      docId: activeDocId,
+      title: activeDocTitle || 'Untitled Document',
+      wordCount: words,
+      content,
+      encrypted: vaultEnabled,
+      isManual: true,
+    });
   };
 
-  const handleManualSyncNow = async () => {
-    const userId = account?.userId ?? null;
-    if (!userId) {
-      setAuthModalView('signin');
-      setAuthModalOpen(true);
-      return;
+  const handleRestoreSnapshot = async (snapshot: DecryptedSnapshot) => {
+    if (!activeDocId) return;
+    setActiveDocContent(snapshot.content);
+    if (editorRef.current) {
+      editorRef.current.commands.setContent(snapshot.content);
     }
-    const status = await syncService.syncNow(userId);
-    if (status.status === 'key-locked') {
-      setVaultModalOpen(true);
-    } else if (status.status === 'conflict') {
-      setConflictModalOpen(true);
-    } else {
-      await refreshUnlockedDocuments();
-    }
-  };
-
-  const handleSignOut = async () => {
+    const text = extractPlainTextFromJSON(snapshot.content);
+    const { words } = countWordsAndGraphemes(text);
+    autosaveController.schedule({
+      docId: activeDocId,
+      title: activeDocTitle || snapshot.title,
+      createdAt: activeDocCreatedAt,
+      wordCount: words,
+      content: snapshot.content,
+      encrypted: vaultEnabled,
+      starred: activeDocStarred,
+      pageSetup,
+      folderId: activeDocFolderId,
+    });
     await autosaveController.flush();
-    await authService.signOut();
-    handledUserIdRef.current = null;
-    setAccount(null);
-    setCloudKeyMissingOnServer(false);
-    await syncService.getStatus(null);
-  };
-
-  const handleMigrateGuestData = async () => {
-    const userId = account?.userId;
-    if (!userId) return;
-    const hasKey = await workerHasCryptoKey();
-    if (!hasKey) {
-      setAuthModalOpen(false);
-      setVaultModalOpen(true);
-      return;
-    }
-    await syncService.migrateGuestDataToAccount(userId);
-    setAuthModalOpen(false);
-    await syncService.syncNow(userId);
-    await refreshUnlockedDocuments();
-  };
-
-  const handleSkipGuestMigration = async () => {
-    const userId = account?.userId;
-    if (userId) {
-      const state = await getSyncState();
-      const merged = Array.from(new Set([...state.migratedGuestUserIds, userId]));
-      await updateSyncState({ migratedGuestUserIds: merged, guestChoiceDismissed: true });
-    }
-    setAuthModalOpen(false);
   };
 
   const getCurrentContent = () => editorRef.current?.getJSON() ?? activeDocContent;
@@ -895,7 +731,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       {/* PWA Prompt-to-Update Banner */}
       {pwaNeedRefresh && (
         <div className="flex items-center justify-between gap-4 border-b border-indigo-800 bg-indigo-700 px-4 py-1.5 text-xs text-white">
-          <span>An updated offline version of silo-book is ready.</span>
+          <span>A newer offline version of silo-book is ready.</span>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -916,37 +752,93 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         </div>
       )}
 
+      {/* Safari Home Screen Durability Banner */}
+      {storageInfo?.isSafariTabRisk && !safariBannerDismissed && (
+        <div className="flex items-center justify-between gap-3 border-b border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-4 py-1.5 text-xs text-amber-950 dark:text-amber-100">
+          <span>
+            <strong>Tip for Safari:</strong> Add this app to your Home Screen or Dock (Share → Add to
+            Home Screen) so Safari never clears your saved notes after 7 inactive days.
+          </span>
+          <button
+            type="button"
+            onClick={dismissSafariBanner}
+            className="p-1 text-amber-800 dark:text-amber-200 hover:opacity-75 shrink-0 cursor-pointer"
+            aria-label="Dismiss Safari tip"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Import Error Notice */}
+      {importError && (
+        <div className="flex items-center justify-between gap-4 border-b border-rose-800 bg-rose-700 px-4 py-1.5 text-xs text-white">
+          <span>{importError}</span>
+          <button
+            type="button"
+            onClick={() => setImportError(null)}
+            className="text-white/85 hover:text-white cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Save Error / QuotaExceeded Recovery Banner */}
       {saveState === 'error' && (
         <div className="flex items-center justify-between gap-4 border-b border-rose-800 bg-rose-700 px-4 py-2 text-xs text-white">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{saveError || 'Local save failed — export a backup file now.'}</span>
+            <span>{saveError || 'Save failed — download a Safe Backup file right away.'}</span>
           </div>
           <button
             type="button"
             onClick={() => setExportModalOpen(true)}
             className="bg-white px-3 py-1 font-semibold text-rose-800 hover:bg-neutral-100 shrink-0 cursor-pointer"
           >
-            Export Backup
+            Save Safe Backup
           </button>
         </div>
       )}
 
+      {/* Desktop Top Header + Menu Bar + Formatting Toolbar */}
       <HeaderBar
         docTitle={activeDocTitle}
+        docStarred={activeDocStarred}
+        titleInputRef={titleInputRef}
         onTitleChange={handleTitleChange}
+        onToggleStar={() => {
+          if (activeDocId) void handleToggleStarDoc(activeDocId);
+        }}
         onToggleShield={toggleEnabled}
         onOpenVault={() => setVaultModalOpen(true)}
         onOpenExport={() => setExportModalOpen(true)}
         onLockNow={() => void handleLockVaultNow()}
-        onOpenAuth={() => {
-          setAuthModalView('signin');
-          setAuthModalOpen(true);
+      />
+
+      <MenuBar
+        editor={editorInstance}
+        activeDocStarred={activeDocStarred}
+        onCreateDoc={(tpl) => void handleCreateDoc(tpl, activeDocFolderId)}
+        onImportFile={(file) => void handleImportFile(file)}
+        onDuplicateActive={() => {
+          if (activeDocId) void handleDuplicateDoc(activeDocId);
         }}
-        onOpenSettings={() => setSettingsModalOpen(true)}
-        onOpenConflicts={() => setConflictModalOpen(true)}
-        onSyncNow={() => void handleManualSyncNow()}
+        onFocusTitle={() => titleInputRef.current?.focus()}
+        onToggleStar={() => {
+          if (activeDocId) void handleToggleStarDoc(activeDocId);
+        }}
+        onDeleteActive={() => {
+          if (activeDocId) void handleDeleteDoc(activeDocId);
+        }}
+        onOpenVersionHistory={() => setVersionHistoryOpen(true)}
+        onOpenPageSetup={() => setPageSetupOpen(true)}
+        onOpenExport={() => setExportModalOpen(true)}
+        onOpenWordCount={() => setWordCountOpen(true)}
+        onOpenPersonalDict={() => setPersonalDictOpen(true)}
+        onOpenWelcomeTips={() => setWelcomeOpen(true)}
+        onOpenSecurityModel={() => setSecurityModalOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       <Toolbar
@@ -955,14 +847,31 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         onOpenSecurityModel={() => setSecurityModalOpen(true)}
       />
 
+      {/* Mobile Compact Header */}
+      <MobileHeader
+        editor={editorInstance}
+        docTitle={activeDocTitle}
+        onTitleChange={handleTitleChange}
+        onToggleShield={toggleEnabled}
+        onOpenVault={() => setVaultModalOpen(true)}
+        onLockNow={() => void handleLockVaultNow()}
+        onOpenExport={() => setExportModalOpen(true)}
+        onOpenVersionHistory={() => setVersionHistoryOpen(true)}
+        onOpenPageSetup={() => setPageSetupOpen(true)}
+        onOpenWordCount={() => setWordCountOpen(true)}
+        onOpenSecurityModel={() => setSecurityModalOpen(true)}
+      />
+
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <DocumentSidebar
+          editor={editorInstance}
           documents={documents}
           folders={folders}
           onSelectDoc={(id) => void handleSelectDoc(id)}
           onCreateDoc={(tpl, folderId) => void handleCreateDoc(tpl, folderId)}
           onRenameDoc={(id, title) => void handleRenameDoc(id, title)}
           onDuplicateDoc={(id) => void handleDuplicateDoc(id)}
+          onToggleStarDoc={(id) => void handleToggleStarDoc(id)}
           onDeleteDoc={(id) => void handleDeleteDoc(id)}
           onRestoreDoc={(id) => void handleRestoreDoc(id)}
           onPermanentDeleteDoc={(id) => void handlePermanentDeleteDoc(id)}
@@ -977,7 +886,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         {booting ? (
           <main className="flex-1 flex items-center justify-center bg-[#FAFAFA] dark:bg-[#0A0A0A]">
             <div className="text-xs font-mono uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">
-              Opening workspace...
+              Opening notebook...
             </div>
           </main>
         ) : vaultEnabled && !unlocked ? (
@@ -987,11 +896,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 <Lock className="w-5 h-5" />
               </div>
               <h1 className="mt-4 text-lg font-bold tracking-tight text-neutral-950 dark:text-white">
-                Vault Locked
+                Notes Locked
               </h1>
               <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-                Your notes are cleared from memory and encrypted. Enter your passphrase or recovery
-                key to continue writing.
+                Your saved notes are locked on this device. Enter your password or Recovery Key to
+                keep writing.
               </p>
               <div className="mt-6 flex items-center justify-center">
                 <button
@@ -1012,9 +921,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             onEditorReady={(ed) => {
               editorRef.current = ed;
               setEditorInstance(ed);
+              if (ed && pendingHtmlImportRef.current?.docId === activeDocId) {
+                const htmlToApply = pendingHtmlImportRef.current.html;
+                pendingHtmlImportRef.current = null;
+                requestAnimationFrame(() => {
+                  ed.commands.setContent(htmlToApply);
+                });
+              }
             }}
             onContentChanged={handleContentChanged}
-            onToggleShield={toggleEnabled}
           />
         ) : (
           <main className="flex-1 flex items-center justify-center bg-[#FAFAFA] dark:bg-[#0A0A0A]">
@@ -1023,22 +938,28 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               onClick={() => void handleCreateDoc(DEFAULT_WELCOME_DOC, null)}
               className="bg-neutral-950 dark:bg-white px-5 py-2.5 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 cursor-pointer"
             >
-              Create First Note
+              Create First Document
             </button>
           </main>
         )}
       </div>
 
+      {/* Mobile Keyboard-Aware Formatting Bar & Floating Hide Screen Pill */}
+      {!booting && (!vaultEnabled || unlocked) && activeDocId && (
+        <MobileBottomToolbar editor={editorInstance} onToggleShield={toggleEnabled} />
+      )}
+
       <VaultModal
         open={vaultModalOpen}
         onClose={() => setVaultModalOpen(false)}
-        onVaultReady={handleVaultReady}
+        onVaultReady={refreshUnlockedDocuments}
       />
 
       <ExportModal
         open={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         docTitle={activeDocTitle}
+        pageSetup={pageSetup}
         getCurrentContent={getCurrentContent}
         onBackupRestored={refreshUnlockedDocuments}
       />
@@ -1048,38 +969,45 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         onClose={() => setSecurityModalOpen(false)}
       />
 
-      <AuthModal
-        open={authModalOpen}
-        initialView={authModalView}
-        guestMigrationSummary={guestMigrationSummary}
-        onClose={() => setAuthModalOpen(false)}
-        onMigrateGuestData={handleMigrateGuestData}
-        onSkipGuestMigration={handleSkipGuestMigration}
+      <VersionHistoryModal
+        open={versionHistoryOpen}
+        docId={activeDocId}
+        unlocked={unlocked}
+        onClose={() => setVersionHistoryOpen(false)}
+        onCreateManualSnapshot={handleCreateManualSnapshot}
+        onRestoreSnapshot={handleRestoreSnapshot}
       />
 
-      <SettingsModal
-        open={settingsModalOpen}
-        onClose={() => setSettingsModalOpen(false)}
-        onOpenAuth={() => {
-          setSettingsModalOpen(false);
-          setAuthModalView('signin');
-          setAuthModalOpen(true);
-        }}
-        onOpenExport={() => setExportModalOpen(true)}
-        onOpenSecurityModel={() => setSecurityModalOpen(true)}
-        onOpenVault={() => setVaultModalOpen(true)}
-        onSignOut={handleSignOut}
-        onSyncNow={handleManualSyncNow}
+      <PageSetupModal
+        open={pageSetupOpen}
+        value={pageSetup}
+        onChange={(next) => void handlePageSetupChange(next)}
+        onClose={() => setPageSetupOpen(false)}
       />
 
-      <ConflictModal
-        open={conflictModalOpen}
-        conflicts={unresolvedConflicts}
-        onClose={() => setConflictModalOpen(false)}
-        onResolve={async (conflictId, strategy) => {
-          await syncService.resolveConflict(account?.userId ?? null, conflictId, strategy);
-          await refreshUnlockedDocuments();
+      <WordCountModal
+        open={wordCountOpen}
+        counts={counts}
+        onClose={() => setWordCountOpen(false)}
+      />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
+
+      <PersonalDictModal
+        open={personalDictOpen}
+        onClose={() => setPersonalDictOpen(false)}
+      />
+
+      <WelcomeTipsOverlay
+        open={welcomeOpen && !booting && (!vaultEnabled || unlocked) && !welcomeTipsDismissed}
+        onDismiss={() => {
+          setWelcomeOpen(false);
+          dismissWelcomeTips();
         }}
+        onTryHideScreen={() => setEnabled(true)}
       />
     </div>
   );

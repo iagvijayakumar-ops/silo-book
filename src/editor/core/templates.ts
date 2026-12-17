@@ -17,21 +17,21 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
       {
         type: 'heading',
         attrs: { level: 1 },
-        content: [{ type: 'text', text: 'Writing in Public Without Visual Exposure' }],
+        content: [{ type: 'text', text: 'Welcome to silo-book' }],
       },
       {
         type: 'paragraph',
         content: [
           {
             type: 'text',
-            text: 'Screen Shield is active right now. Every paragraph outside your active word renders using rotated per-session shuffled fonts so adjacent passengers or open-office bystanders cannot read your prose.',
+            text: 'Everything you write here stays 100% on your device — no accounts, no cloud uploads, and no internet connection needed.',
           },
         ],
       },
       {
         type: 'heading',
         attrs: { level: 2 },
-        content: [{ type: 'text', text: 'How to Work Comfortably' }],
+        content: [{ type: 'text', text: 'Quick Ways to Stay Private' }],
       },
       {
         type: 'bulletList',
@@ -42,10 +42,10 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
               {
                 type: 'paragraph',
                 content: [
-                  { type: 'text', marks: [{ type: 'bold' }], text: 'Caret Focus Window: ' },
+                  { type: 'text', marks: [{ type: 'bold' }], text: 'Hide Screen (Alt + P): ' },
                   {
                     type: 'text',
-                    text: 'Move your cursor or click any word to read and edit cleanly in place while the rest of the page stays shielded.',
+                    text: 'Scrambles text from people nearby while keeping the active word at your cursor clear. Hold Alt (or Option) anytime to peek a full sentence.',
                   },
                 ],
               },
@@ -57,10 +57,10 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
               {
                 type: 'paragraph',
                 content: [
-                  { type: 'text', marks: [{ type: 'bold' }], text: 'Hold Alt to Peek: ' },
+                  { type: 'text', marks: [{ type: 'bold' }], text: 'Lock App with Password: ' },
                   {
                     type: 'text',
-                    text: 'Hold the Alt (or Option) key anytime to reveal the full active sentence while proofreading, then release to re-shield.',
+                    text: 'Protects saved notes on this device so nobody opening this browser later can read them without your password.',
                   },
                 ],
               },
@@ -72,10 +72,10 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
               {
                 type: 'paragraph',
                 content: [
-                  { type: 'text', marks: [{ type: 'bold' }], text: 'Instant Toggle (Alt + P): ' },
+                  { type: 'text', marks: [{ type: 'bold' }], text: 'Auto-Fix Spelling & Kannada Typing: ' },
                   {
                     type: 'text',
-                    text: 'Switch Screen Shield on or off in a single frame without altering your document text or undo history.',
+                    text: 'Automatically fixes common typos offline, or switch to Kannada (EN / ಕ) to type English letters like namaskara + Space for ಕನ್ನಡ.',
                   },
                 ],
               },
@@ -87,10 +87,10 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
               {
                 type: 'paragraph',
                 content: [
-                  { type: 'text', marks: [{ type: 'bold' }], text: 'Optional Vault Lock: ' },
+                  { type: 'text', marks: [{ type: 'bold' }], text: 'Download & Safe Backup: ' },
                   {
                     type: 'text',
-                    text: 'Set a passphrase to encrypt local IndexedDB storage at rest using AES-256-GCM and Argon2id inside a dedicated Web Worker.',
+                    text: 'Save Word (.docx), PDF, Markdown, or Text files directly to your device, or export a password-protected Safe Backup (.privdoc) of all your notes.',
                   },
                 ],
               },
@@ -103,7 +103,7 @@ export const DEFAULT_WELCOME_DOC: DocTemplate = {
         content: [
           {
             type: 'text',
-            text: 'Try typing here, switching between Scramble, Blind, Soft Blur, and Uniform Mask in the toolbar, or exporting an offline PDF.',
+            text: 'Start writing anywhere below, or click Hide Screen in the top right whenever you are working in a café, train, or classroom.',
           },
         ],
       },
@@ -143,8 +143,8 @@ export const DOC_TEMPLATES: DocTemplate[] = [
   },
   {
     id: 'nda',
-    label: 'NDA Client Memo',
-    title: 'Confidential Client Memo',
+    label: 'Confidential Memo',
+    title: 'Confidential Strategy Brief',
     content: {
       type: 'doc',
       content: [
@@ -156,13 +156,13 @@ export const DOC_TEMPLATES: DocTemplate[] = [
         {
           type: 'heading',
           attrs: { level: 2 },
-          content: [{ type: 'text', text: '1. Scope & Key Risks' }],
+          content: [{ type: 'text', text: '1. Scope & Key Notes' }],
         },
         { type: 'paragraph' },
         {
           type: 'heading',
           attrs: { level: 2 },
-          content: [{ type: 'text', text: '2. Recommended Next Steps' }],
+          content: [{ type: 'text', text: '2. Next Steps' }],
         },
         { type: 'paragraph' },
       ],
@@ -171,7 +171,7 @@ export const DOC_TEMPLATES: DocTemplate[] = [
   {
     id: 'meeting',
     label: 'Meeting Notes',
-    title: '1:1 & Review Notes',
+    title: 'Meeting Notes',
     content: {
       type: 'doc',
       content: [
@@ -199,7 +199,16 @@ export const DOC_TEMPLATES: DocTemplate[] = [
           attrs: { level: 2 },
           content: [{ type: 'text', text: 'Action Items' }],
         },
-        { type: 'paragraph' },
+        {
+          type: 'taskList',
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: false },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Follow-up task' }] }],
+            },
+          ],
+        },
       ],
     },
   },

@@ -3,9 +3,30 @@ import type { AutocorrectMode } from '../editor/autocorrect/AutocorrectPlugin';
 import type { FocusScope } from '../editor/core/segmenter';
 import type { PrivacyStyle } from '../editor/privacy/PrivacyPlugin';
 import type { InputScriptMode } from '../editor/transliteration/TransliterationExtension';
-import type { AuthAccountSummary } from '../services/authService';
-import type { SyncStatusSnapshot } from '../services/syncService';
+import type { DocumentPageSetup } from '../storage/db';
 import type { StoragePersistenceInfo } from '../storage/persistence';
+
+export interface DocumentHeading {
+  id: string;
+  level: 1 | 2 | 3;
+  text: string;
+  pos: number;
+}
+
+export interface DocumentCounts {
+  words: number;
+  characters: number;
+  charsNoSpaces: number;
+  readingMinutes: number;
+}
+
+export interface KannadaLiveState {
+  activeToken: string | null;
+  from: number;
+  to: number;
+  candidates: string[];
+  caretRect: { left: number; top: number; bottom: number } | null;
+}
 
 interface PrivacyState {
   enabled: boolean;
@@ -21,6 +42,7 @@ interface PrivacyState {
   inputScript: InputScriptMode;
   dictVersion: number;
   personalWords: string[];
+  kannadaLive: KannadaLiveState;
   setEnabled: (enabled: boolean) => void;
   toggleEnabled: () => void;
   setStyle: (style: PrivacyStyle) => void;
@@ -34,10 +56,11 @@ interface PrivacyState {
   setInputScript: (script: InputScriptMode) => void;
   bumpDictVersion: () => void;
   setPersonalWords: (words: string[]) => void;
+  setKannadaLive: (live: KannadaLiveState) => void;
 }
 
 export const usePrivacyStore = create<PrivacyState>((set) => ({
-  enabled: true,
+  enabled: false,
   style: 'scramble',
   revealScope: '1-word',
   peekSentence: false,
@@ -50,6 +73,13 @@ export const usePrivacyStore = create<PrivacyState>((set) => ({
   inputScript: 'en',
   dictVersion: 0,
   personalWords: [],
+  kannadaLive: {
+    activeToken: null,
+    from: 0,
+    to: 0,
+    candidates: [],
+    caretRect: null,
+  },
   setEnabled: (enabled) => set({ enabled }),
   toggleEnabled: () => set((s) => ({ enabled: !s.enabled })),
   setStyle: (style) => set({ style }),
@@ -65,6 +95,7 @@ export const usePrivacyStore = create<PrivacyState>((set) => ({
   bumpDictVersion: () => set((s) => ({ dictVersion: s.dictVersion + 1 })),
   setPersonalWords: (personalWords) =>
     set((s) => ({ personalWords, dictVersion: s.dictVersion + 1 })),
+  setKannadaLive: (kannadaLive) => set({ kannadaLive }),
 }));
 
 interface VaultState {
@@ -89,105 +120,120 @@ export const useVaultStore = create<VaultState>((set) => ({
   touchActivity: () => set({ lastActivityAt: Date.now() }),
 }));
 
-interface AuthAndSyncState {
-  account: AuthAccountSummary | null;
-  authMode: 'guest' | 'authenticated';
-  autoSyncEnabled: boolean;
-  syncStatus: SyncStatusSnapshot;
-  cloudKeyMissingOnServer: boolean;
-  setAccount: (account: AuthAccountSummary | null) => void;
-  setAutoSyncEnabled: (enabled: boolean) => void;
-  setSyncStatus: (snapshot: SyncStatusSnapshot) => void;
-  setCloudKeyMissingOnServer: (missing: boolean) => void;
-}
-
-export const useAuthSyncStore = create<AuthAndSyncState>((set) => ({
-  account: null,
-  authMode: 'guest',
-  autoSyncEnabled: true,
-  syncStatus: {
-    status: 'local-only',
-    pendingCount: 0,
-    conflictCount: 0,
-    lastSyncedAt: null,
-    lastError: null,
-  },
-  cloudKeyMissingOnServer: false,
-  setAccount: (account) =>
-    set({
-      account,
-      authMode: account ? 'authenticated' : 'guest',
-    }),
-  setAutoSyncEnabled: (autoSyncEnabled) => set({ autoSyncEnabled }),
-  setSyncStatus: (syncStatus) => set({ syncStatus }),
-  setCloudKeyMissingOnServer: (cloudKeyMissingOnServer) => set({ cloudKeyMissingOnServer }),
-}));
-
 interface WorkspaceState {
   activeDocId: string | null;
-  activeFolderFilter: string | 'all' | 'trash';
+  activeFolderFilter: 'all' | 'starred' | 'trash';
+  sidebarTab: 'docs' | 'outline';
   saveState: 'saved' | 'saving' | 'error';
   saveError: string | null;
   sidebarOpen: boolean;
   zenMode: boolean;
   darkMode: boolean;
   findOpen: boolean;
+  findReplaceMode: boolean;
+  showRuler: boolean;
+  zoom: number;
+  pageSetup: DocumentPageSetup;
+  counts: DocumentCounts;
+  outlineHeadings: DocumentHeading[];
   storageInfo: StoragePersistenceInfo | null;
   unlockedTextIndex: Record<string, string>;
+  welcomeTipsDismissed: boolean;
+  safariBannerDismissed: boolean;
   setActiveDocId: (id: string | null) => void;
-  setActiveFolderFilter: (filter: string | 'all' | 'trash') => void;
+  setActiveFolderFilter: (filter: 'all' | 'starred' | 'trash') => void;
+  setSidebarTab: (tab: 'docs' | 'outline') => void;
   setSaveState: (state: 'saved' | 'saving' | 'error', error?: string | null) => void;
   setSidebarOpen: (open: boolean) => void;
   toggleSidebar: () => void;
   setZenMode: (zen: boolean) => void;
   setDarkMode: (dark: boolean) => void;
   toggleDarkMode: () => void;
-  setFindOpen: (open: boolean) => void;
+  setFindOpen: (open: boolean, replaceMode?: boolean) => void;
+  setShowRuler: (show: boolean) => void;
+  setZoom: (zoom: number) => void;
+  setPageSetup: (setup: DocumentPageSetup) => void;
+  setCounts: (counts: DocumentCounts) => void;
+  setOutlineHeadings: (headings: DocumentHeading[]) => void;
   setStorageInfo: (info: StoragePersistenceInfo) => void;
   updateSearchIndexEntry: (docId: string, text: string) => void;
   clearSearchIndex: () => void;
+  dismissWelcomeTips: () => void;
+  dismissSafariBanner: () => void;
 }
 
 const getInitialDark = (): boolean => {
   if (typeof window === 'undefined') return false;
-  const saved = localStorage.getItem('veildoc-theme');
+  const saved = localStorage.getItem('silobook-theme');
   if (saved === 'dark') return true;
   if (saved === 'light') return false;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 };
 
+const getFlag = (key: string): boolean => {
+  if (typeof window === 'undefined') return false;
+  return localStorage.getItem(key) === '1';
+};
+
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   activeDocId: null,
   activeFolderFilter: 'all',
+  sidebarTab: 'docs',
   saveState: 'saved',
   saveError: null,
   sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   zenMode: false,
   darkMode: getInitialDark(),
   findOpen: false,
+  findReplaceMode: false,
+  showRuler: true,
+  zoom: 100,
+  pageSetup: { background: 'white', margins: 'normal' },
+  counts: { words: 0, characters: 0, charsNoSpaces: 0, readingMinutes: 1 },
+  outlineHeadings: [],
   storageInfo: null,
   unlockedTextIndex: {},
+  welcomeTipsDismissed: getFlag('silobook-welcome-dismissed'),
+  safariBannerDismissed: getFlag('silobook-safari-dismissed'),
   setActiveDocId: (activeDocId) => set({ activeDocId }),
   setActiveFolderFilter: (activeFolderFilter) => set({ activeFolderFilter }),
+  setSidebarTab: (sidebarTab) => set({ sidebarTab }),
   setSaveState: (saveState, saveError = null) => set({ saveState, saveError }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setZenMode: (zenMode) => set({ zenMode }),
   setDarkMode: (darkMode) => {
-    localStorage.setItem('veildoc-theme', darkMode ? 'dark' : 'light');
+    localStorage.setItem('silobook-theme', darkMode ? 'dark' : 'light');
     set({ darkMode });
   },
   toggleDarkMode: () =>
     set((s) => {
       const next = !s.darkMode;
-      localStorage.setItem('veildoc-theme', next ? 'dark' : 'light');
+      localStorage.setItem('silobook-theme', next ? 'dark' : 'light');
       return { darkMode: next };
     }),
-  setFindOpen: (findOpen) => set({ findOpen }),
+  setFindOpen: (findOpen, replaceMode) =>
+    set((s) => ({
+      findOpen,
+      findReplaceMode: replaceMode !== undefined ? replaceMode : findOpen ? s.findReplaceMode : false,
+    })),
+  setShowRuler: (showRuler) => set({ showRuler }),
+  setZoom: (zoom) => set({ zoom }),
+  setPageSetup: (pageSetup) => set({ pageSetup }),
+  setCounts: (counts) => set({ counts }),
+  setOutlineHeadings: (outlineHeadings) => set({ outlineHeadings }),
   setStorageInfo: (storageInfo) => set({ storageInfo }),
   updateSearchIndexEntry: (docId, text) =>
     set((s) => ({
       unlockedTextIndex: { ...s.unlockedTextIndex, [docId]: text },
     })),
   clearSearchIndex: () => set({ unlockedTextIndex: {} }),
+  dismissWelcomeTips: () => {
+    localStorage.setItem('silobook-welcome-dismissed', '1');
+    set({ welcomeTipsDismissed: true });
+  },
+  dismissSafariBanner: () => {
+    localStorage.setItem('silobook-safari-dismissed', '1');
+    set({ safariBannerDismissed: true });
+  },
 }));

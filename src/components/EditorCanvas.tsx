@@ -5,29 +5,38 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import Placeholder from '@tiptap/extension-placeholder';
-import { BookPlus, Eye, Shield, ShieldOff } from 'lucide-react';
+import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
+import Highlight from '@tiptap/extension-highlight';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import Image from '@tiptap/extension-image';
+import { BookPlus, Eye } from 'lucide-react';
 import {
   AutocorrectExtension,
   dispatchAutocorrectMeta,
 } from '../editor/autocorrect/AutocorrectExtension';
 import { autocorrectEngine } from '../editor/autocorrect/engine';
+import { DocumentLayoutExtension, extractDocumentStats } from '../editor/core/DocumentExtensions';
 import { dispatchPrivacyMeta, PrivacyExtension } from '../editor/core/PrivacyExtension';
-import { countWordsAndGraphemes } from '../editor/core/segmenter';
 import { clipboardGuard, type InternalClipboardEntry } from '../editor/privacy/ClipboardGuard';
 import {
+  commitKannadaCandidate,
   dispatchTransliterationMeta,
   TransliterationExtension,
 } from '../editor/transliteration/TransliterationExtension';
 import { addWordToPersonalDictionary } from '../storage/personalDictionary';
 import { usePrivacyStore, useVaultStore, useWorkspaceStore } from '../state/useStores';
 import { FindBar } from './FindBar';
+import { HorizontalRuler } from './HorizontalRuler';
 
 interface EditorCanvasProps {
   docId: string;
   initialContent: JSONContent;
   onEditorReady: (editor: Editor | null) => void;
   onContentChanged: (content: JSONContent, wordCount: number) => void;
-  onToggleShield: () => void;
 }
 
 interface TypoPopoverState {
@@ -39,12 +48,17 @@ interface TypoPopoverState {
   top: number;
 }
 
+const MARGIN_CLASSES = {
+  narrow: 'px-4 sm:px-7 py-6 sm:py-8',
+  normal: 'px-5 sm:px-12 py-7 sm:py-12',
+  wide: 'px-6 sm:px-20 py-8 sm:py-14',
+} as const;
+
 export const EditorCanvas: React.FC<EditorCanvasProps> = ({
   docId,
   initialContent,
   onEditorReady,
   onContentChanged,
-  onToggleShield,
 }) => {
   const {
     enabled: shieldOn,
@@ -58,16 +72,25 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     autocorrectMode,
     inputScript,
     dictVersion,
+    kannadaLive,
     setPeekSentence,
     setPersonalWords,
+    setKannadaLive,
   } = usePrivacyStore();
   const { vaultEnabled, unlocked, touchActivity } = useVaultStore();
-  const { findOpen, setFindOpen } = useWorkspaceStore();
+  const {
+    findOpen,
+    findReplaceMode,
+    setFindOpen,
+    showRuler,
+    zenMode,
+    zoom,
+    pageSetup,
+    counts,
+    setCounts,
+    setOutlineHeadings,
+  } = useWorkspaceStore();
 
-  const [counts, setCounts] = useState<{ words: number; characters: number }>({
-    words: 0,
-    characters: 0,
-  });
   const [blockedCopy, setBlockedCopy] = useState<InternalClipboardEntry | null>(null);
   const [autocorrectToast, setAutocorrectToast] = useState<string | null>(null);
   const [typoPopover, setTypoPopover] = useState<TypoPopoverState | null>(null);
@@ -76,11 +99,14 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
   const toastTimerRef = useRef<number | null>(null);
   const wordCountRef = useRef(0);
   const revertCountsRef = useRef<Map<string, number>>(new Map());
-  const latestShieldRef = useRef({ shieldOn, blockExternalCopy });
-  latestShieldRef.current = { shieldOn, blockExternalCopy };
+  const latestShieldRef = useRef({ shieldOn, blockExternalCopy, inputScript });
+  latestShieldRef.current = { shieldOn, blockExternalCopy, inputScript };
 
   const latestVaultRef = useRef({ vaultEnabled, unlocked });
   latestVaultRef.current = { vaultEnabled, unlocked };
+
+  const latestKannadaRef = useRef(kannadaLive);
+  latestKannadaRef.current = kannadaLive;
 
   const showAutocorrectToast = (msg: string) => {
     if (toastTimerRef.current !== null) {
@@ -96,7 +122,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
   const handleCallbacksRef = useRef({
     onApplied: ({ original, corrected }: { original: string; corrected: string }) => {
       if (latestShieldRef.current.shieldOn) {
-        showAutocorrectToast('Autocorrected · Backspace to undo');
+        showAutocorrectToast('Auto-fixed · Backspace to undo');
       } else {
         showAutocorrectToast(`Fixed "${original}" → "${corrected}" · Backspace to undo`);
       }
@@ -119,8 +145,8 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
       } else {
         showAutocorrectToast(
           latestShieldRef.current.shieldOn
-            ? 'Reverted (undo twice to save word)'
-            : `Reverted to "${original}" (undo twice to save)`,
+            ? 'Undone (undo twice to keep word)'
+            : `Kept "${original}" (undo twice to save)`,
         );
       }
     },
@@ -162,6 +188,21 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
         Placeholder.configure({
           placeholder: 'Start writing privately...',
         }),
+        TextStyle,
+        Color,
+        FontFamily,
+        FontSize,
+        Highlight.configure({ multicolor: true }),
+        Subscript,
+        Superscript,
+        TaskList,
+        TaskItem.configure({ nested: true }),
+        Table.configure({ resizable: true }),
+        TableRow,
+        TableHeader,
+        TableCell,
+        Image.configure({ allowBase64: true }),
+        DocumentLayoutExtension,
         PrivacyExtension.configure({
           initialConfig: {
             enabled: shieldOn,
@@ -182,6 +223,9 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
                 showAutocorrectToast('Converted to ಕನ್ನಡ · Backspace to undo');
               }
             },
+            onCandidatesChange: (payload) => {
+              setKannadaLive(payload);
+            },
           },
         }),
         AutocorrectExtension.configure({
@@ -201,10 +245,15 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
       content: initialContent,
       onCreate({ editor: ed }) {
         onEditorReady(ed);
-        const text = ed.state.doc.textBetween(0, ed.state.doc.content.size, '\n');
-        const initialCounts = countWordsAndGraphemes(text);
-        wordCountRef.current = initialCounts.words;
-        setCounts(initialCounts);
+        const stats = extractDocumentStats(ed.state.doc);
+        wordCountRef.current = stats.words;
+        setCounts({
+          words: stats.words,
+          characters: stats.characters,
+          charsNoSpaces: stats.charsNoSpaces,
+          readingMinutes: stats.readingMinutes,
+        });
+        setOutlineHeadings(stats.headings);
       },
       onUpdate({ editor: ed }) {
         touchActivity();
@@ -215,11 +264,16 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
           window.clearTimeout(countTimerRef.current);
         }
         countTimerRef.current = window.setTimeout(() => {
-          const text = ed.state.doc.textBetween(0, ed.state.doc.content.size, '\n');
-          const nextCounts = countWordsAndGraphemes(text);
-          wordCountRef.current = nextCounts.words;
-          setCounts(nextCounts);
-          onContentChanged(ed.getJSON(), nextCounts.words);
+          const stats = extractDocumentStats(ed.state.doc);
+          wordCountRef.current = stats.words;
+          setCounts({
+            words: stats.words,
+            characters: stats.characters,
+            charsNoSpaces: stats.charsNoSpaces,
+            readingMinutes: stats.readingMinutes,
+          });
+          setOutlineHeadings(stats.headings);
+          onContentChanged(ed.getJSON(), stats.words);
         }, 300);
 
         onContentChanged(json, wordCountRef.current);
@@ -256,7 +310,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     });
   }, [editor, shieldOn, style, revealScope, peekSentence, blurPx, suppressScreenReader, fontsReady]);
 
-  // Sync autocorrect mode & dictionary updates to AutocorrectPlugin without touching document history
+  // Sync autocorrect mode & dictionary updates to AutocorrectPlugin
   useEffect(() => {
     setTypoPopover(null);
     dispatchAutocorrectMeta(editor, {
@@ -299,7 +353,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     return () => clipboardGuard.setOnBlocked(null);
   }, []);
 
-  // Intercept DOM copy inside editor while Screen Shield + ClipboardGuard are active
+  // Intercept DOM copy inside editor while Hide Screen + Clipboard Guard are active
   useEffect(() => {
     if (!editor) return;
     const dom = editor.view.dom;
@@ -318,13 +372,33 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
       if (e.clipboardData) {
         e.clipboardData.setData(
           'text/plain',
-          '[silo-book: Copy paused while Screen Shield is active]',
+          '[silo-book: Copy paused while Hide Screen is on]',
         );
       }
     };
 
     dom.addEventListener('copy', handleCopy);
     return () => dom.removeEventListener('copy', handleCopy);
+  }, [editor]);
+
+  // Digit shortcuts 1/2/3 to pick live Kannada candidate when typing in KN mode
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (latestShieldRef.current.inputScript !== 'kn') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
+      const live = latestKannadaRef.current;
+      const idx = Number(e.key) - 1;
+      const candidate = live.candidates[idx];
+      if (!live.activeToken || !candidate) return;
+      e.preventDefault();
+      commitKannadaCandidate(editor.view, live.from, live.to, live.activeToken, candidate, true);
+    };
+
+    dom.addEventListener('keydown', onKeyDown, true);
+    return () => dom.removeEventListener('keydown', onKeyDown, true);
   }, [editor]);
 
   // Hold Alt/Option to Peek active sentence
@@ -371,18 +445,54 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     editor?.commands.focus();
   };
 
+  const paperThemeClass =
+    pageSetup.background === 'warm'
+      ? 'paper-warm'
+      : pageSetup.background === 'dark'
+        ? 'paper-dark'
+        : 'paper-white';
+
+  const paperMaxWidth = Math.round(760 * (zoom / 100));
+  const paperPadding = MARGIN_CLASSES[pageSetup.margins] ?? MARGIN_CLASSES.normal;
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+  const kannadaPillPos = kannadaLive.caretRect
+    ? {
+        left: Math.min(Math.max(12, kannadaLive.caretRect.left), Math.max(12, vw - 290)),
+        top:
+          kannadaLive.caretRect.bottom + 54 < vh
+            ? kannadaLive.caretRect.bottom + 8
+            : Math.max(12, kannadaLive.caretRect.top - 48),
+      }
+    : null;
+
   return (
-    <div className="relative flex-1 flex flex-col min-h-0 bg-[#FAFAFA] dark:bg-[#0A0A0A]">
-      <FindBar editor={editor} open={findOpen} onClose={() => setFindOpen(false)} />
+    <div className="relative flex-1 flex flex-col min-h-0 bg-[#F4F4F5] dark:bg-[#0A0A0A]">
+      <FindBar
+        editor={editor}
+        open={findOpen}
+        replaceMode={findReplaceMode}
+        onToggleReplaceMode={() => setFindOpen(true, !findReplaceMode)}
+        onClose={() => setFindOpen(false)}
+      />
+
+      <HorizontalRuler margins={pageSetup.margins} visible={showRuler && !zenMode} />
 
       {/* Scrollable Centered Paper Viewport */}
       <div
-        className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-10 py-5 sm:py-8"
+        className="flex-1 overflow-y-auto px-2.5 sm:px-6 lg:px-10 py-3 sm:py-8 pb-20 md:pb-8"
         onClick={() => editor?.commands.focus()}
       >
         <div
-          style={{ '--privacy-blur': `${blurPx}px` } as React.CSSProperties}
-          className={`veildoc-editor mx-auto w-full max-w-[760px] border bg-white dark:bg-[#111111] px-6 sm:px-12 py-8 sm:py-12 transition-colors ${
+          style={
+            {
+              '--privacy-blur': `${blurPx}px`,
+              maxWidth: `${paperMaxWidth}px`,
+              fontSize: zoom !== 100 ? `${Math.round(16 * (zoom / 100))}px` : undefined,
+            } as React.CSSProperties
+          }
+          className={`veildoc-editor ${paperThemeClass} ${paperPadding} mx-auto w-full border transition-colors ${
             shieldOn
               ? 'border-indigo-700 dark:border-indigo-500'
               : 'border-neutral-300 dark:border-neutral-800'
@@ -391,6 +501,46 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
           <EditorContent editor={editor} />
         </div>
       </div>
+
+      {/* Desktop Live Kannada 3-Candidate Pill Near Caret */}
+      {inputScript === 'kn' &&
+        kannadaLive.activeToken &&
+        kannadaLive.candidates.length > 0 &&
+        kannadaPillPos &&
+        editor && (
+          <div
+            style={{ left: `${kannadaPillPos.left}px`, top: `${kannadaPillPos.top}px` }}
+            className="hidden md:flex fixed z-40 items-center gap-1 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-1.5 py-1 text-xs shadow-sm"
+          >
+            {kannadaLive.candidates.map((cand, idx) => (
+              <button
+                key={`${cand}-${idx}`}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  commitKannadaCandidate(
+                    editor.view,
+                    kannadaLive.from,
+                    kannadaLive.to,
+                    kannadaLive.activeToken!,
+                    cand,
+                    true,
+                  );
+                }}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 whitespace-nowrap cursor-pointer ${
+                  idx === 0
+                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 font-semibold'
+                    : 'text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                }`}
+              >
+                <span className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
+                  {idx + 1}
+                </span>
+                <span>{cand}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
       {/* Underline-Mode Typo Correction Popover */}
       {typoPopover && (
@@ -425,24 +575,24 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
               className="w-full inline-flex items-center gap-1.5 px-2 py-1.5 text-left font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
             >
               <BookPlus className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-400" />
-              <span>Add to Dictionary</span>
+              <span>Keep in Dictionary</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Non-blocking Autocorrect / Revert Toast */}
+      {/* Non-blocking Auto-Fix / Kannada Toast */}
       {autocorrectToast && !blockedCopy && (
-        <div className="pointer-events-none fixed bottom-12 left-1/2 -translate-x-1/2 z-30 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-200 whitespace-nowrap">
+        <div className="pointer-events-none fixed bottom-16 md:bottom-12 left-1/2 -translate-x-1/2 z-30 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-200 whitespace-nowrap">
           {autocorrectToast}
         </div>
       )}
 
       {/* Clipboard Guard Toast */}
       {blockedCopy && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3.5 py-2 text-xs">
+        <div className="fixed bottom-16 md:bottom-14 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] px-3.5 py-2 text-xs">
           <span className="text-neutral-800 dark:text-neutral-200">
-            Clipboard paused while Shield is on.
+            Copy paused while Hide Screen is on.
           </span>
           <button
             type="button"
@@ -464,12 +614,18 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
         </div>
       )}
 
-      {/* Quiet Bottom Word Count & Hold-to-Peek Footer */}
-      <div className="flex items-center justify-between gap-4 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] px-4 py-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+      {/* Quiet Desktop Bottom Status Bar (Mobile uses MobileBottomToolbar) */}
+      <div className="hidden md:flex items-center justify-between gap-4 border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] px-4 py-1.5 text-xs text-neutral-500 dark:text-neutral-400">
         <div className="flex items-center gap-2 tabular-nums font-mono">
           <span>{counts.words} words</span>
           <span aria-hidden="true">·</span>
           <span>{counts.characters} chars</span>
+          <span aria-hidden="true">·</span>
+          <span>{counts.readingMinutes} min read</span>
+          <span aria-hidden="true">·</span>
+          <span className="text-emerald-700 dark:text-emerald-400 font-sans font-medium">
+            Offline Ready
+          </span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -479,11 +635,6 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
               onMouseDown={() => setPeekSentence(true)}
               onMouseUp={() => setPeekSentence(false)}
               onMouseLeave={() => setPeekSentence(false)}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                setPeekSentence(true);
-              }}
-              onTouchEnd={() => setPeekSentence(false)}
               className="inline-flex items-center gap-1.5 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-neutral-800 dark:text-neutral-200 select-none active:bg-indigo-700 active:text-white cursor-pointer"
               title="Hold Alt (or press and hold) to peek active sentence"
             >
@@ -493,20 +644,6 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
           )}
         </div>
       </div>
-
-      {/* Single-Thumb Mobile Quick-Shield Button */}
-      <button
-        type="button"
-        onClick={onToggleShield}
-        aria-label={shieldOn ? 'Turn Screen Shield Off' : 'Turn Screen Shield On'}
-        className={`md:hidden fixed right-4 bottom-12 z-30 inline-flex h-11 w-11 items-center justify-center border transition-colors cursor-pointer ${
-          shieldOn
-            ? 'bg-indigo-700 border-indigo-800 text-white'
-            : 'bg-neutral-950 dark:bg-white border-neutral-900 dark:border-neutral-200 text-white dark:text-neutral-950'
-        }`}
-      >
-        {shieldOn ? <Shield className="w-5 h-5" /> : <ShieldOff className="w-5 h-5" />}
-      </button>
     </div>
   );
 };

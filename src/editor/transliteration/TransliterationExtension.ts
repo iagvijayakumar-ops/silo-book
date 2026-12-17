@@ -3,7 +3,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { transliterateKanglishWord } from './kanglishToKannada';
+import { getKannadaCandidates, transliterateKanglishWord } from './kanglishToKannada';
 
 export type InputScriptMode = 'en' | 'kn';
 
@@ -14,6 +14,14 @@ interface LastTransliteration {
   original: string;
   converted: string;
   delimiter: string;
+}
+
+export interface KannadaLivePayload {
+  activeToken: string | null;
+  from: number;
+  to: number;
+  candidates: string[];
+  caretRect: { left: number; top: number; bottom: number } | null;
 }
 
 export const TRANSLITERATION_PLUGIN_KEY = new PluginKey<{
@@ -56,12 +64,57 @@ function extractPrecedingLatinWord(
 
 export interface TransliterationCallbacks {
   onTransliterated?: (info: { original: string; converted: string }) => void;
+  onCandidatesChange?: (payload: KannadaLivePayload) => void;
 }
 
 export function createTransliterationPlugin(
   initialScript: InputScriptMode,
   callbacks: TransliterationCallbacks = {},
 ) {
+  const emitLive = (view: EditorView) => {
+    if (!callbacks.onCandidatesChange) return;
+    const pluginState = TRANSLITERATION_PLUGIN_KEY.getState(view.state);
+    if (!pluginState || pluginState.script !== 'kn' || !view.state.selection.empty) {
+      callbacks.onCandidatesChange({
+        activeToken: null,
+        from: 0,
+        to: 0,
+        candidates: [],
+        caretRect: null,
+      });
+      return;
+    }
+
+    const extracted = extractPrecedingLatinWord(view.state, view.state.selection.from);
+    if (!extracted || extracted.word.length < 1) {
+      callbacks.onCandidatesChange({
+        activeToken: null,
+        from: 0,
+        to: 0,
+        candidates: [],
+        caretRect: null,
+      });
+      return;
+    }
+
+    const candidates = getKannadaCandidates(extracted.word, 3);
+    let caretRect: { left: number; top: number; bottom: number } | null = null;
+    try {
+      const coords = view.coordsAtPos(view.state.selection.from);
+      caretRect = { left: coords.left, top: coords.top, bottom: coords.bottom };
+    } catch {
+      caretRect = null;
+    }
+
+    callbacks.onCandidatesChange({
+      activeToken: extracted.word,
+      from: extracted.from,
+      to: extracted.to,
+      candidates,
+      caretRect,
+    });
+  };
+
   return new Plugin({
     key: TRANSLITERATION_PLUGIN_KEY,
     state: {
@@ -87,6 +140,21 @@ export function createTransliterationPlugin(
 
         return { script, lastTransliteration };
       },
+    },
+    view() {
+      return {
+        update(view, prevState) {
+          const prevPlugin = TRANSLITERATION_PLUGIN_KEY.getState(prevState);
+          const curPlugin = TRANSLITERATION_PLUGIN_KEY.getState(view.state);
+          if (
+            view.state.doc !== prevState.doc ||
+            !view.state.selection.eq(prevState.selection) ||
+            prevPlugin?.script !== curPlugin?.script
+          ) {
+            emitLive(view);
+          }
+        },
+      };
     },
     props: {
       handleTextInput(view: EditorView, from: number, to: number, text: string): boolean {
@@ -150,6 +218,34 @@ export function createTransliterationPlugin(
       },
     },
   });
+}
+
+export function commitKannadaCandidate(
+  view: EditorView,
+  from: number,
+  to: number,
+  original: string,
+  candidate: string,
+  appendSpace = true,
+): void {
+  if (from < 0 || to > view.state.doc.content.size || from >= to) return;
+  const suffix = appendSpace ? ' ' : '';
+  const inserted = `${candidate}${suffix}`;
+  const tr = closeHistory(view.state.tr.insertText(inserted, from, to));
+  const nextCursor = from + inserted.length;
+  tr.setSelection(TextSelection.create(tr.doc, nextCursor));
+  tr.setMeta(TRANSLITERATION_PLUGIN_KEY, {
+    lastTransliteration: {
+      from,
+      to: from + candidate.length,
+      delimiterEnd: nextCursor,
+      original,
+      converted: candidate,
+      delimiter: suffix,
+    },
+  });
+  view.dispatch(tr);
+  view.focus();
 }
 
 export interface TransliterationExtensionOptions {

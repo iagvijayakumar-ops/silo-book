@@ -10,6 +10,19 @@ export type DocSyncStatus =
   | 'failed'
   | 'conflict';
 
+export type PageBackground = 'white' | 'warm' | 'dark';
+export type PageMargins = 'narrow' | 'normal' | 'wide';
+
+export interface DocumentPageSetup {
+  background: PageBackground;
+  margins: PageMargins;
+}
+
+export const DEFAULT_PAGE_SETUP: DocumentPageSetup = {
+  background: 'white',
+  margins: 'normal',
+};
+
 export interface StoredDocumentRecord {
   id: string;
   title: string;
@@ -18,15 +31,14 @@ export interface StoredDocumentRecord {
   wordCount: number;
   encrypted: boolean;
   schemaVersion: number;
-  // Encrypted mode fields (AEAD ciphertext over JSONContent)
   iv?: string;
   ciphertext?: string;
   prevIv?: string;
   prevCiphertext?: string;
-  // Quick Local Mode fields (stripped when Vault is enabled)
   plainContent?: JSONContent;
   prevPlainContent?: JSONContent;
-  // Organization, Sync & Tombstone fields (v3+)
+  starred?: boolean;
+  pageSetup?: DocumentPageSetup;
   folderId?: string | null;
   deletedAt?: number | null;
   localVersion?: number;
@@ -38,6 +50,19 @@ export interface StoredDocumentRecord {
     algorithm: 'AES-256-GCM';
     keyVersion: number;
   };
+}
+
+export interface DocumentSnapshotRecord {
+  id: string;
+  docId: string;
+  createdAt: number;
+  title: string;
+  wordCount: number;
+  isManual: boolean;
+  encrypted: boolean;
+  iv?: string;
+  ciphertext?: string;
+  plainContent?: JSONContent;
 }
 
 export interface FolderRecord {
@@ -53,7 +78,7 @@ export interface FolderRecord {
 }
 
 export interface SyncQueueItem {
-  id: string; // `${entityType}:${entityId}` for atomic coalescing
+  id: string;
   entityType: 'document' | 'folder';
   entityId: string;
   operation: 'upsert' | 'delete';
@@ -81,7 +106,7 @@ export interface ConflictRecord {
 }
 
 export interface DeviceMetaRecord {
-  id: string; // 'current'
+  id: string;
   deviceId: string;
   deviceName: string;
   platform: string;
@@ -91,23 +116,23 @@ export interface DeviceMetaRecord {
 }
 
 export interface SyncStateRecord {
-  id: string; // 'primary'
+  id: string;
   userId: string | null;
-  lastPullAt: string | null; // ISO UTC timestamp from Supabase
+  lastPullAt: string | null;
   lastSyncedAt: number | null;
   guestChoiceDismissed: boolean;
   migratedGuestUserIds: string[];
 }
 
 export interface VaultMetaRecord {
-  id: string; // 'primary'
+  id: string;
   enabled: boolean;
   header: VaultHeader | null;
   updatedAt: number;
 }
 
 export interface PersonalDictionaryRecord {
-  id: string; // 'primary'
+  id: string;
   encrypted: boolean;
   iv?: string;
   ciphertext?: string;
@@ -117,6 +142,7 @@ export interface PersonalDictionaryRecord {
 
 export class VeilDocDatabase extends Dexie {
   documents!: Table<StoredDocumentRecord, string>;
+  snapshots!: Table<DocumentSnapshotRecord, string>;
   vaultMeta!: Table<VaultMetaRecord, string>;
   personalDictionary!: Table<PersonalDictionaryRecord, string>;
   folders!: Table<FolderRecord, string>;
@@ -158,6 +184,29 @@ export class VeilDocDatabase extends Dexie {
             if (doc.syncStatus === undefined) doc.syncStatus = 'local-only';
             if (doc.deletedAt === undefined) doc.deletedAt = null;
             if (doc.folderId === undefined) doc.folderId = null;
+          });
+      });
+
+    this.version(4)
+      .stores({
+        documents:
+          'id, folderId, updatedAt, createdAt, deletedAt, starred, syncStatus, localVersion, serverVersion, ownerUserId',
+        snapshots: 'id, docId, createdAt',
+        vaultMeta: 'id',
+        personalDictionary: 'id, updatedAt',
+        folders: 'id, updatedAt, deletedAt, syncStatus, ownerUserId',
+        syncQueue: 'id, entityType, entityId, status, nextRetryAt, enqueuedAt',
+        deviceMeta: 'id',
+        syncState: 'id',
+        conflicts: 'id, docId, detectedAt, resolved',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('documents')
+          .toCollection()
+          .modify((doc: StoredDocumentRecord) => {
+            if (doc.starred === undefined) doc.starred = false;
+            if (doc.pageSetup === undefined) doc.pageSetup = { ...DEFAULT_PAGE_SETUP };
           });
       });
   }
@@ -243,7 +292,7 @@ export async function getOrCreateDeviceMeta(
     deviceName: `${platform} (${browser})`,
     platform: platform.toLowerCase(),
     appVersion: '2.0.0',
-    autoSyncEnabled: true,
+    autoSyncEnabled: false,
     updatedAt: Date.now(),
   };
   await database.deviceMeta.put(record);
@@ -258,17 +307,19 @@ export async function saveDocumentCrashSafe(
   await database.transaction('rw', database.documents, database.syncQueue, async () => {
     const existing = await database.documents.get(record.id);
     const nextLocalVersion = (existing?.localVersion ?? 0) + 1;
-    const queue = options?.queueForSync ?? Boolean(record.ownerUserId || existing?.ownerUserId);
+    const queue = options?.queueForSync ?? false;
 
     const nextRecord: StoredDocumentRecord = {
       ...existing,
       ...record,
+      starred: record.starred !== undefined ? record.starred : existing?.starred ?? false,
+      pageSetup: record.pageSetup !== undefined ? record.pageSetup : existing?.pageSetup ?? DEFAULT_PAGE_SETUP,
       folderId: record.folderId !== undefined ? record.folderId : existing?.folderId ?? null,
       deletedAt: record.deletedAt !== undefined ? record.deletedAt : existing?.deletedAt ?? null,
       serverVersion: record.serverVersion ?? existing?.serverVersion ?? 0,
       localVersion: record.localVersion ?? nextLocalVersion,
-      ownerUserId: record.ownerUserId !== undefined ? record.ownerUserId : existing?.ownerUserId ?? null,
-      syncStatus: record.syncStatus ?? (queue ? 'pending' : existing?.syncStatus ?? 'local-only'),
+      ownerUserId: null,
+      syncStatus: 'local-only',
       prevIv: existing?.iv,
       prevCiphertext: existing?.ciphertext,
       prevPlainContent: existing?.plainContent,
@@ -277,9 +328,8 @@ export async function saveDocumentCrashSafe(
     await database.documents.put(nextRecord);
 
     if (queue) {
-      const queueId = `document:${record.id}`;
       await database.syncQueue.put({
-        id: queueId,
+        id: `document:${record.id}`,
         entityType: 'document',
         entityId: record.id,
         operation: nextRecord.deletedAt ? 'delete' : 'upsert',
@@ -293,38 +343,43 @@ export async function saveDocumentCrashSafe(
   });
 }
 
+export async function toggleStarDocument(
+  docId: string,
+  database: VeilDocDatabase = db,
+): Promise<boolean> {
+  let nextStarred = false;
+  await database.transaction('rw', database.documents, async () => {
+    const existing = await database.documents.get(docId);
+    if (!existing) return;
+    nextStarred = !existing.starred;
+    await database.documents.update(docId, { starred: nextStarred });
+  });
+  return nextStarred;
+}
+
+export async function updateDocumentPageSetup(
+  docId: string,
+  pageSetup: DocumentPageSetup,
+  database: VeilDocDatabase = db,
+): Promise<void> {
+  await database.documents.update(docId, { pageSetup });
+}
+
 export async function softDeleteDocumentCrashSafe(
   docId: string,
   options?: { queueForSync?: boolean; database?: VeilDocDatabase },
 ): Promise<void> {
   const database = options?.database ?? db;
-  await database.transaction('rw', database.documents, database.syncQueue, async () => {
+  await database.transaction('rw', database.documents, async () => {
     const existing = await database.documents.get(docId);
     if (!existing) return;
     const now = Date.now();
-    const queue = options?.queueForSync ?? Boolean(existing.ownerUserId);
-
     await database.documents.put({
       ...existing,
       deletedAt: now,
       updatedAt: now,
       localVersion: (existing.localVersion ?? 0) + 1,
-      syncStatus: queue ? 'pending' : existing.syncStatus ?? 'local-only',
     });
-
-    if (queue) {
-      await database.syncQueue.put({
-        id: `document:${docId}`,
-        entityType: 'document',
-        entityId: docId,
-        operation: 'delete',
-        enqueuedAt: now,
-        retryCount: 0,
-        nextRetryAt: now,
-        status: 'queued',
-        lastError: null,
-      });
-    }
   });
 }
 
@@ -333,34 +388,36 @@ export async function restoreDocumentCrashSafe(
   options?: { queueForSync?: boolean; database?: VeilDocDatabase },
 ): Promise<void> {
   const database = options?.database ?? db;
-  await database.transaction('rw', database.documents, database.syncQueue, async () => {
+  await database.transaction('rw', database.documents, async () => {
     const existing = await database.documents.get(docId);
     if (!existing) return;
     const now = Date.now();
-    const queue = options?.queueForSync ?? Boolean(existing.ownerUserId);
-
     await database.documents.put({
       ...existing,
       deletedAt: null,
       updatedAt: now,
       localVersion: (existing.localVersion ?? 0) + 1,
-      syncStatus: queue ? 'pending' : existing.syncStatus ?? 'local-only',
     });
+  });
+}
 
-    if (queue) {
-      await database.syncQueue.put({
-        id: `document:${docId}`,
-        entityType: 'document',
-        entityId: docId,
-        operation: 'upsert',
-        enqueuedAt: now,
-        retryCount: 0,
-        nextRetryAt: now,
-        status: 'queued',
-        lastError: null,
-      });
+export async function purgeExpiredTrash(
+  retentionDays = 7,
+  database: VeilDocDatabase = db,
+): Promise<number> {
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const expired = await database.documents
+    .filter((d) => typeof d.deletedAt === 'number' && d.deletedAt > 0 && d.deletedAt < cutoff)
+    .toArray();
+  if (expired.length === 0) return 0;
+
+  await database.transaction('rw', database.documents, database.snapshots, async () => {
+    for (const doc of expired) {
+      await database.documents.delete(doc.id);
+      await database.snapshots.where('docId').equals(doc.id).delete();
     }
   });
+  return expired.length;
 }
 
 export async function saveFolderCrashSafe(
@@ -368,32 +425,7 @@ export async function saveFolderCrashSafe(
   options?: { queueForSync?: boolean; database?: VeilDocDatabase },
 ): Promise<void> {
   const database = options?.database ?? db;
-  await database.transaction('rw', database.folders, database.syncQueue, async () => {
-    const existing = await database.folders.get(folder.id);
-    const queue = options?.queueForSync ?? Boolean(folder.ownerUserId || existing?.ownerUserId);
-    const nextFolder: FolderRecord = {
-      ...existing,
-      ...folder,
-      localVersion: (existing?.localVersion ?? 0) + 1,
-      serverVersion: folder.serverVersion ?? existing?.serverVersion ?? 0,
-      syncStatus: queue ? 'pending' : folder.syncStatus ?? 'local-only',
-    };
-    await database.folders.put(nextFolder);
-
-    if (queue) {
-      await database.syncQueue.put({
-        id: `folder:${folder.id}`,
-        entityType: 'folder',
-        entityId: folder.id,
-        operation: nextFolder.deletedAt ? 'delete' : 'upsert',
-        enqueuedAt: Date.now(),
-        retryCount: 0,
-        nextRetryAt: Date.now(),
-        status: 'queued',
-        lastError: null,
-      });
-    }
-  });
+  await database.folders.put(folder);
 }
 
 export async function softDeleteFolderCrashSafe(
@@ -401,63 +433,14 @@ export async function softDeleteFolderCrashSafe(
   options?: { queueForSync?: boolean; database?: VeilDocDatabase },
 ): Promise<void> {
   const database = options?.database ?? db;
-  await database.transaction(
-    'rw',
-    database.folders,
-    database.documents,
-    database.syncQueue,
-    async () => {
-      const existing = await database.folders.get(folderId);
-      if (!existing) return;
-      const now = Date.now();
-      const queue = options?.queueForSync ?? Boolean(existing.ownerUserId);
-
-      // Unassign docs from deleted folder cleanly without deleting user documents
-      const affectedDocs = await database.documents.where('folderId').equals(folderId).toArray();
-      for (const d of affectedDocs) {
-        await database.documents.put({
-          ...d,
-          folderId: null,
-          updatedAt: now,
-          localVersion: (d.localVersion ?? 0) + 1,
-          syncStatus: d.ownerUserId || queue ? 'pending' : d.syncStatus ?? 'local-only',
-        });
-        if (d.ownerUserId || queue) {
-          await database.syncQueue.put({
-            id: `document:${d.id}`,
-            entityType: 'document',
-            entityId: d.id,
-            operation: d.deletedAt ? 'delete' : 'upsert',
-            enqueuedAt: now,
-            retryCount: 0,
-            nextRetryAt: now,
-            status: 'queued',
-            lastError: null,
-          });
-        }
-      }
-
-      await database.folders.put({
-        ...existing,
-        deletedAt: now,
-        updatedAt: now,
-        localVersion: (existing.localVersion ?? 0) + 1,
-        syncStatus: queue ? 'pending' : existing.syncStatus ?? 'local-only',
-      });
-
-      if (queue) {
-        await database.syncQueue.put({
-          id: `folder:${folderId}`,
-          entityType: 'folder',
-          entityId: folderId,
-          operation: 'delete',
-          enqueuedAt: now,
-          retryCount: 0,
-          nextRetryAt: now,
-          status: 'queued',
-          lastError: null,
-        });
-      }
-    },
-  );
+  await database.transaction('rw', database.folders, database.documents, async () => {
+    const existing = await database.folders.get(folderId);
+    if (!existing) return;
+    const now = Date.now();
+    const affectedDocs = await database.documents.where('folderId').equals(folderId).toArray();
+    for (const d of affectedDocs) {
+      await database.documents.update(d.id, { folderId: null, updatedAt: now });
+    }
+    await database.folders.put({ ...existing, deletedAt: now, updatedAt: now });
+  });
 }

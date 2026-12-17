@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Check, Copy, Download, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
-import { syncService } from '../services/syncService';
 import { db, getVaultMeta, saveDocumentCrashSafe, saveVaultMeta } from '../storage/db';
 import { migratePersonalDictionaryToVault } from '../storage/personalDictionary';
-import { useAuthSyncStore, useVaultStore } from '../state/useStores';
+import { useVaultStore } from '../state/useStores';
 import {
   workerEncryptDoc,
   workerInitVault,
@@ -18,14 +17,18 @@ interface VaultModalProps {
 }
 
 export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultReady }) => {
-  const { vaultEnabled, unlocked, autoLockMinutes, setVaultEnabled, setUnlocked, setAutoLockMinutes } =
-    useVaultStore();
-  const { account, authMode, cloudKeyMissingOnServer, setCloudKeyMissingOnServer } =
-    useAuthSyncStore();
+  const {
+    vaultEnabled,
+    unlocked,
+    autoLockMinutes,
+    setVaultEnabled,
+    setUnlocked,
+    setAutoLockMinutes,
+  } = useVaultStore();
 
-  const [tab, setTab] = useState<'passphrase' | 'recovery'>('passphrase');
-  const [passphrase, setPassphrase] = useState('');
-  const [confirmPassphrase, setConfirmPassphrase] = useState('');
+  const [tab, setTab] = useState<'password' | 'recovery'>('password');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryInput, setRecoveryInput] = useState('');
   const [generatedRecoveryKey, setGeneratedRecoveryKey] = useState<string | null>(null);
   const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
@@ -35,16 +38,14 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
 
   if (!open) return null;
 
-  const isAuthenticatedCloud = authMode === 'authenticated' && account?.userId;
-
   const resetForm = () => {
-    setPassphrase('');
-    setConfirmPassphrase('');
+    setPassword('');
+    setConfirmPassword('');
     setRecoveryInput('');
     setError(null);
   };
 
-  const encryptAllPlainDocsLocally = async () => {
+  const lockAllPlainDocsLocally = async () => {
     const allDocs = await db.documents.toArray();
     for (const doc of allDocs) {
       if (!doc.encrypted && doc.plainContent) {
@@ -53,16 +54,13 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
           doc.schemaVersion || 1,
           doc.plainContent,
         );
-        await saveDocumentCrashSafe(
-          {
-            ...doc,
-            encrypted: true,
-            schemaVersion: doc.schemaVersion || 1,
-            iv,
-            ciphertext,
-          },
-          { queueForSync: false },
-        );
+        await saveDocumentCrashSafe({
+          ...doc,
+          encrypted: true,
+          schemaVersion: doc.schemaVersion || 1,
+          iv,
+          ciphertext,
+        });
         await db.documents.update(doc.id, {
           plainContent: undefined,
           prevPlainContent: undefined,
@@ -72,50 +70,38 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
     await migratePersonalDictionaryToVault();
   };
 
-  const handleEnableVault = async (e: React.FormEvent) => {
+  const handleEnableLock = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (passphrase.length < 8) {
-      setError('Choose a passphrase of at least 8 characters.');
+    if (password.length < 8) {
+      setError('Choose a password with at least 8 characters.');
       return;
     }
-    if (passphrase !== confirmPassphrase) {
-      setError('Passphrases do not match.');
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
 
     setBusy(true);
     try {
-      let header;
-      let recoveryKey;
+      const res = await workerInitVault(password);
+      await saveVaultMeta({
+        id: 'primary',
+        enabled: true,
+        header: res.header,
+        updatedAt: Date.now(),
+      });
 
-      if (isAuthenticatedCloud && syncService.hasBackend()) {
-        const res = await syncService.setupAndUploadCloudKey(account.userId, passphrase);
-        header = res.header;
-        recoveryKey = res.recoveryKey;
-        setCloudKeyMissingOnServer(false);
-      } else {
-        const res = await workerInitVault(passphrase);
-        header = res.header;
-        recoveryKey = res.recoveryKey;
-        await saveVaultMeta({
-          id: 'primary',
-          enabled: true,
-          header,
-          updatedAt: Date.now(),
-        });
-      }
-
-      await encryptAllPlainDocsLocally();
+      await lockAllPlainDocsLocally();
 
       setVaultEnabled(true);
       setUnlocked(true);
-      setGeneratedRecoveryKey(recoveryKey);
+      setGeneratedRecoveryKey(res.recoveryKey);
       setRecoveryConfirmed(false);
       resetForm();
       await onVaultReady();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to lock vault');
+      setError(err instanceof Error ? err.message : 'Could not set app lock');
     } finally {
       setBusy(false);
     }
@@ -124,27 +110,23 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!passphrase) {
-      setError('Enter your passphrase.');
+    if (!password) {
+      setError('Enter your password.');
       return;
     }
     setBusy(true);
     try {
-      if (isAuthenticatedCloud) {
-        await syncService.unlockCloudKey(account.userId, passphrase);
-      } else {
-        const meta = await getVaultMeta();
-        if (!meta?.header) {
-          throw new Error('Vault header missing.');
-        }
-        await workerUnlockVault(passphrase, meta.header);
+      const meta = await getVaultMeta();
+      if (!meta?.header) {
+        throw new Error('Password lock information missing on this device.');
       }
+      await workerUnlockVault(password, meta.header);
       setUnlocked(true);
       resetForm();
       await onVaultReady();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unlock failed');
+      setError(err instanceof Error ? err.message : 'Incorrect password');
     } finally {
       setBusy(false);
     }
@@ -157,38 +139,34 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
       setError('Enter your 32-character Recovery Key.');
       return;
     }
-    if (passphrase.length < 8) {
-      setError('New passphrase must be at least 8 characters.');
+    if (password.length < 8) {
+      setError('New password must be at least 8 characters.');
       return;
     }
-    if (passphrase !== confirmPassphrase) {
-      setError('New passphrases do not match.');
+    if (password !== confirmPassword) {
+      setError('New passwords do not match.');
       return;
     }
 
     setBusy(true);
     try {
-      if (isAuthenticatedCloud) {
-        await syncService.recoverAndRotateCloudKey(account.userId, recoveryInput, passphrase);
-      } else {
-        const meta = await getVaultMeta();
-        if (!meta?.header) {
-          throw new Error('Vault header missing.');
-        }
-        const { header } = await workerRecoverVault(recoveryInput, passphrase, meta.header);
-        await saveVaultMeta({
-          id: 'primary',
-          enabled: true,
-          header,
-          updatedAt: Date.now(),
-        });
+      const meta = await getVaultMeta();
+      if (!meta?.header) {
+        throw new Error('Password lock information missing on this device.');
       }
+      const { header } = await workerRecoverVault(recoveryInput, password, meta.header);
+      await saveVaultMeta({
+        id: 'primary',
+        enabled: true,
+        header,
+        updatedAt: Date.now(),
+      });
       setUnlocked(true);
       resetForm();
       await onVaultReady();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Recovery failed');
+      setError(err instanceof Error ? err.message : 'Recovery key did not match');
     } finally {
       setBusy(false);
     }
@@ -202,9 +180,9 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
       '',
       `Recovery Key: ${generatedRecoveryKey}`,
       '',
-      'Store this key offline in a password manager or printed safe place.',
-      'If you forget your Vault passphrase, this key lets you unlock your',
-      'notes and set a new passphrase.',
+      'Keep this file in a safe place.',
+      'If you ever forget your app lock password, this key lets you unlock your notes',
+      'and choose a new password.',
     ].join('\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -216,12 +194,9 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
     setRecoveryConfirmed(true);
   };
 
-  const showSetupForm = !vaultEnabled || cloudKeyMissingOnServer;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/65 p-4">
       <div className="w-full max-w-md border border-neutral-900 dark:border-neutral-700 bg-white dark:bg-[#111111] p-6">
-        {/* Step 2 of Vault Setup: Mandatory Recovery Key Confirmation */}
         {generatedRecoveryKey ? (
           <div>
             <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold text-base">
@@ -229,8 +204,8 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               <span>Save Your Recovery Key</span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-              All notes are encrypted on your device before saving or syncing. Without this Recovery
-              Key, forgotten passphrases cannot be reset.
+              Your notes are now locked on this device. Because everything stays offline, nobody
+              can reset a forgotten password unless you save this Recovery Key.
             </p>
 
             <div className="mt-4 border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 p-3 font-mono text-xs tracking-wider text-neutral-950 dark:text-white break-all select-all">
@@ -244,7 +219,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                 className="flex-1 inline-flex items-center justify-center gap-1.5 bg-neutral-950 dark:bg-white px-3 py-2 text-xs font-semibold text-white dark:text-neutral-950 hover:opacity-90 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download Key (.txt)
+                Save Key File (.txt)
               </button>
               <button
                 type="button"
@@ -286,15 +261,19 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               Finish &amp; Return to Notes
             </button>
           </div>
-        ) : showSetupForm ? (
-          /* Setup New Vault / Cloud E2EE Passphrase */
+        ) : !vaultEnabled ? (
           <div>
             <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
-                <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
-                  {isAuthenticatedCloud ? 'Set Sync Passphrase' : 'Protect Notes with Passphrase'}
-                </h2>
+                <div>
+                  <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
+                    Lock App with Password
+                  </h2>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    Protects saved notes on this device
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -305,34 +284,29 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-              {isAuthenticatedCloud
-                ? 'Choose a passphrase separate from your login password so only your devices can read your notes.'
-                : 'Protect your local notes with a passphrase. Everything stays encrypted on your device.'}
-            </p>
 
-            <form onSubmit={(e) => void handleEnableVault(e)} className="mt-4 space-y-3">
+            <form onSubmit={(e) => void handleEnableLock(e)} className="mt-4 space-y-3">
               <div>
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                  Passphrase (min. 8 characters)
+                  Choose Password (at least 8 characters)
                 </label>
                 <input
                   type="password"
-                  value={passphrase}
-                  onChange={(e) => setPassphrase(e.target.value)}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   autoFocus
-                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-base md:text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                  Confirm Passphrase
+                  Confirm Password
                 </label>
                 <input
                   type="password"
-                  value={confirmPassphrase}
-                  onChange={(e) => setConfirmPassphrase(e.target.value)}
-                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-base md:text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                 />
               </div>
 
@@ -351,23 +325,18 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                   disabled={busy}
                   className="bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                 >
-                  {busy
-                    ? 'Setting Up...'
-                    : isAuthenticatedCloud
-                      ? 'Save Passphrase'
-                      : 'Lock Notes'}
+                  {busy ? 'Locking Notes...' : 'Lock App with Password'}
                 </button>
               </div>
             </form>
           </div>
         ) : !unlocked ? (
-          /* Unlock or Recover Vault */
           <div>
             <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
                 <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
-                  {isAuthenticatedCloud ? 'Unlock Synced Notes' : 'Vault Locked'}
+                  Unlock Your Notes
                 </h2>
               </div>
               <button
@@ -384,16 +353,16 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               <button
                 type="button"
                 onClick={() => {
-                  setTab('passphrase');
+                  setTab('password');
                   setError(null);
                 }}
                 className={`py-1.5 transition-colors cursor-pointer ${
-                  tab === 'passphrase'
+                  tab === 'password'
                     ? 'bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white font-semibold'
                     : 'text-neutral-600 dark:text-neutral-400 font-medium'
                 }`}
               >
-                Passphrase
+                Password
               </button>
               <button
                 type="button"
@@ -411,18 +380,18 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
               </button>
             </div>
 
-            {tab === 'passphrase' ? (
+            {tab === 'password' ? (
               <form onSubmit={(e) => void handleUnlock(e)} className="mt-4 space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                    Enter Passphrase
+                    Enter Password
                   </label>
                   <input
                     type="password"
-                    value={passphrase}
-                    onChange={(e) => setPassphrase(e.target.value)}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     autoFocus
-                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-base md:text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -445,29 +414,29 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                     value={recoveryInput}
                     onChange={(e) => setRecoveryInput(e.target.value)}
                     placeholder="XXXX-XXXX-XXXX-..."
-                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 font-mono text-xs text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 font-mono text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                    New Passphrase (min. 8 characters)
+                    New Password (at least 8 characters)
                   </label>
                   <input
                     type="password"
-                    value={passphrase}
-                    onChange={(e) => setPassphrase(e.target.value)}
-                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-base md:text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                    Confirm New Passphrase
+                    Confirm New Password
                   </label>
                   <input
                     type="password"
-                    value={confirmPassphrase}
-                    onChange={(e) => setConfirmPassphrase(e.target.value)}
-                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="mt-1 w-full border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-base md:text-sm text-neutral-950 dark:text-white focus:border-indigo-700 focus:outline-none"
                   />
                 </div>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
@@ -476,17 +445,16 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                   disabled={busy}
                   className="w-full bg-indigo-700 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                 >
-                  {busy ? 'Recovering...' : 'Recover & Set New Passphrase'}
+                  {busy ? 'Recovering...' : 'Unlock & Set New Password'}
                 </button>
               </form>
             )}
           </div>
         ) : (
-          /* Vault Preferences when Unlocked */
           <div>
             <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
               <h2 className="text-base font-semibold text-neutral-950 dark:text-white">
-                Auto-Lock Preferences
+                App Lock Preferences
               </h2>
               <button
                 type="button"
@@ -499,7 +467,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
             </div>
             <div className="mt-4 space-y-3 text-xs">
               <label className="block font-medium text-neutral-700 dark:text-neutral-300">
-                Lock Notes After Inactivity
+                Lock Notes Automatically When Idle
                 <select
                   value={autoLockMinutes}
                   onChange={(e) => setAutoLockMinutes(Number(e.target.value))}
@@ -508,7 +476,7 @@ export const VaultModal: React.FC<VaultModalProps> = ({ open, onClose, onVaultRe
                   <option value={2}>2 minutes</option>
                   <option value={5}>5 minutes (Recommended)</option>
                   <option value={15}>15 minutes</option>
-                  <option value={0}>Manual lock only</option>
+                  <option value={0}>Only when I click Lock</option>
                 </select>
               </label>
             </div>

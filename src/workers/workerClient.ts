@@ -1,9 +1,15 @@
 import type { JSONContent } from '@tiptap/core';
+import regularFontB64 from '../../public/assets/fonts/JetBrainsMono-Regular.ttf?b64';
+import boldFontB64 from '../../public/assets/fonts/JetBrainsMono-Bold.ttf?b64';
+import type { DocumentPageSetup } from '../storage/db';
 import type { VaultHeader } from './crypto.worker';
+
+export type DocumentExportFormat = 'docx' | 'pdf' | 'md' | 'txt' | 'rtf' | 'html';
 
 let fontWorker: Worker | null = null;
 let cryptoWorker: Worker | null = null;
 let exportWorker: Worker | null = null;
+let spellWorker: Worker | null = null;
 
 let registeredSlotFaces: FontFace[] = [];
 
@@ -38,20 +44,31 @@ function getExportWorker(): Worker {
   return exportWorker;
 }
 
+function getSpellWorker(): Worker {
+  if (!spellWorker) {
+    spellWorker = new Worker(new URL('./spell-kanglish.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+  }
+  return spellWorker;
+}
+
+function decodeBase64ToArrayBuffer(b64: string): ArrayBuffer {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
 let cachedBaseRegular: ArrayBuffer | null = null;
 let cachedBaseBold: ArrayBuffer | null = null;
 
-async function fetchBaseFonts(): Promise<{ regular: ArrayBuffer; bold: ArrayBuffer }> {
+function loadBundledBaseFonts(): { regular: ArrayBuffer; bold: ArrayBuffer } {
   if (!cachedBaseRegular || !cachedBaseBold) {
-    const [regRes, bldRes] = await Promise.all([
-      fetch('/assets/fonts/JetBrainsMono-Regular.ttf'),
-      fetch('/assets/fonts/JetBrainsMono-Bold.ttf'),
-    ]);
-    if (!regRes.ok || !bldRes.ok) {
-      throw new Error('Failed to load base tabular fonts for visual privacy');
-    }
-    cachedBaseRegular = await regRes.arrayBuffer();
-    cachedBaseBold = await bldRes.arrayBuffer();
+    cachedBaseRegular = decodeBase64ToArrayBuffer(regularFontB64);
+    cachedBaseBold = decodeBase64ToArrayBuffer(boldFontB64);
   }
   // Clone buffers because postMessage transfers ownership
   return {
@@ -62,11 +79,12 @@ async function fetchBaseFonts(): Promise<{ regular: ArrayBuffer; bold: ArrayBuff
 
 /**
  * Generates and registers 4 independent CSPRNG-shuffled FontFace families
- * ('PrivacySlot0' .. 'PrivacySlot3') for both 400 and 700 weights.
+ * ('PrivacySlot0' .. 'PrivacySlot3') for both 400 and 700 weights,
+ * with zero network/fetch() calls under connect-src 'none'.
  */
 export async function initializeShuffledPrivacyFonts(): Promise<number> {
   const start = performance.now();
-  const { regular, bold } = await fetchBaseFonts();
+  const { regular, bold } = loadBundledBaseFonts();
   const worker = getFontWorker();
   const requestId = nextId();
 
@@ -96,7 +114,6 @@ export async function initializeShuffledPrivacyFonts(): Promise<number> {
     },
   );
 
-  // Remove previously registered ephemeral privacy fonts if re-shuffling
   for (const face of registeredSlotFaces) {
     document.fonts.delete(face);
   }
@@ -140,14 +157,57 @@ function callCryptoWorker<T>(
       if (d.type === expectedType) {
         resolve(d as T);
       } else if (d.type === 'CRYPTO_ERROR') {
-        reject(new Error(d.error || 'Crypto worker error'));
+        reject(new Error(d.error || 'Vault error'));
       } else {
-        reject(new Error(`Unexpected crypto response: ${d.type}`));
+        reject(new Error(`Unexpected vault response: ${d.type}`));
       }
     };
     worker.addEventListener('message', handler);
     worker.postMessage({ ...message, requestId }, transferables);
   });
+}
+
+function callSpellWorker<T>(message: Record<string, unknown>, expectedType: string): Promise<T> {
+  const worker = getSpellWorker();
+  const requestId = nextId();
+  return new Promise<T>((resolve, reject) => {
+    const handler = (ev: MessageEvent) => {
+      const d = ev.data;
+      if (!d || d.requestId !== requestId) return;
+      worker.removeEventListener('message', handler);
+      if (d.type === expectedType) {
+        resolve(d as T);
+      } else {
+        reject(new Error(d.error || 'Dictionary worker error'));
+      }
+    };
+    worker.addEventListener('message', handler);
+    worker.postMessage({ ...message, requestId });
+  });
+}
+
+export async function initSpellKanglishWorker(): Promise<void> {
+  await callSpellWorker({ type: 'INIT_DICTIONARIES' }, 'DICTIONARIES_READY');
+}
+
+export async function workerSetPersonalDict(words: string[]): Promise<void> {
+  await callSpellWorker({ type: 'SET_PERSONAL_DICT', words }, 'PERSONAL_DICT_SET');
+}
+
+export async function workerSpellCheck(word: string): Promise<{
+  valid: boolean;
+  replacement: string | null;
+  suggestions: string[];
+}> {
+  return callSpellWorker({ type: 'CHECK_WORD', word }, 'WORD_CHECKED');
+}
+
+export async function workerKannadaCandidates(word: string, limit = 3): Promise<string[]> {
+  const res = await callSpellWorker<{ candidates: string[] }>(
+    { type: 'TRANSLITERATE_CANDIDATES', word, limit },
+    'TRANSLITERATED_CANDIDATES',
+  );
+  return res.candidates;
 }
 
 function isConstrainedDevice(): boolean {
@@ -286,12 +346,21 @@ export async function workerDecryptBackup(archiveJson: string, passphrase?: stri
 }
 
 export async function workerExportDocument(
-  format: 'pdf' | 'txt',
+  format: DocumentExportFormat,
   title: string,
   doc: JSONContent,
+  pageSetup?: DocumentPageSetup,
 ): Promise<Blob> {
   const worker = getExportWorker();
   const requestId = nextId();
+  const typeMap: Record<DocumentExportFormat, string> = {
+    docx: 'EXPORT_DOCX',
+    pdf: 'EXPORT_PDF',
+    md: 'EXPORT_MD',
+    txt: 'EXPORT_TXT',
+    rtf: 'EXPORT_RTF',
+    html: 'EXPORT_HTML',
+  };
   return new Promise<Blob>((resolve, reject) => {
     const handler = (ev: MessageEvent) => {
       const d = ev.data;
@@ -300,15 +369,16 @@ export async function workerExportDocument(
       if (d.type === 'EXPORT_READY') {
         resolve(new Blob([d.buffer], { type: d.mime }));
       } else {
-        reject(new Error(d.error || 'Export failed'));
+        reject(new Error(d.error || 'Download failed'));
       }
     };
     worker.addEventListener('message', handler);
     worker.postMessage({
-      type: format === 'pdf' ? 'EXPORT_PDF' : 'EXPORT_TXT',
+      type: typeMap[format],
       requestId,
       title,
       doc,
+      pageSetup,
     });
   });
 }

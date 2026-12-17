@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import { isQuotaExceededError, saveDocumentCrashSafe } from './db';
+import { isQuotaExceededError, saveDocumentCrashSafe, type DocumentPageSetup } from './db';
 import { workerEncryptDoc } from '../workers/workerClient';
 
 export interface AutosavePayload {
@@ -9,13 +9,13 @@ export interface AutosavePayload {
   wordCount: number;
   content: JSONContent;
   encrypted: boolean;
+  starred?: boolean;
+  pageSetup?: DocumentPageSetup;
   folderId?: string | null;
-  ownerUserId?: string | null;
-  queueForSync?: boolean;
 }
 
 type SaveListener = (status: 'saving' | 'saved' | 'error', errorMessage?: string) => void;
-type SavedCallback = (docId: string, queuedForSync: boolean) => void;
+type SavedCallback = (docId: string) => void;
 
 const IDLE_DEBOUNCE_MS = 1200;
 const MAX_WAIT_MS = 5000;
@@ -89,7 +89,6 @@ export class AutosaveController {
       try {
         const schemaVersion = 1;
         const now = Date.now();
-        const shouldQueue = Boolean(payload.queueForSync && payload.ownerUserId);
 
         if (payload.encrypted) {
           const { iv, ciphertext } = await workerEncryptDoc(
@@ -97,53 +96,49 @@ export class AutosaveController {
             schemaVersion,
             payload.content,
           );
-          await saveDocumentCrashSafe(
-            {
-              id: payload.docId,
-              title: payload.title,
-              createdAt: payload.createdAt,
-              updatedAt: now,
-              wordCount: payload.wordCount,
-              encrypted: true,
-              schemaVersion,
-              iv,
-              ciphertext,
-              folderId: payload.folderId,
-              ownerUserId: payload.ownerUserId,
-              syncStatus: shouldQueue ? 'pending' : 'local-only',
-            },
-            { queueForSync: shouldQueue },
-          );
+          await saveDocumentCrashSafe({
+            id: payload.docId,
+            title: payload.title,
+            createdAt: payload.createdAt,
+            updatedAt: now,
+            wordCount: payload.wordCount,
+            encrypted: true,
+            schemaVersion,
+            iv,
+            ciphertext,
+            starred: payload.starred,
+            pageSetup: payload.pageSetup,
+            folderId: payload.folderId,
+            syncStatus: 'local-only',
+          });
         } else {
-          await saveDocumentCrashSafe(
-            {
-              id: payload.docId,
-              title: payload.title,
-              createdAt: payload.createdAt,
-              updatedAt: now,
-              wordCount: payload.wordCount,
-              encrypted: false,
-              schemaVersion,
-              plainContent: payload.content,
-              folderId: payload.folderId,
-              ownerUserId: payload.ownerUserId,
-              syncStatus: 'local-only',
-            },
-            { queueForSync: false },
-          );
+          await saveDocumentCrashSafe({
+            id: payload.docId,
+            title: payload.title,
+            createdAt: payload.createdAt,
+            updatedAt: now,
+            wordCount: payload.wordCount,
+            encrypted: false,
+            schemaVersion,
+            plainContent: payload.content,
+            starred: payload.starred,
+            pageSetup: payload.pageSetup,
+            folderId: payload.folderId,
+            syncStatus: 'local-only',
+          });
         }
         this.listener?.('saved');
-        this.onSavedHook?.(payload.docId, shouldQueue);
+        this.onSavedHook?.(payload.docId);
       } catch (err) {
         if (isQuotaExceededError(err)) {
           this.listener?.(
             'error',
-            'Browser storage quota reached. Export an encrypted .privdoc backup immediately.',
+            'Device storage is full. Download a Safe Backup file right away.',
           );
         } else {
           this.listener?.(
             'error',
-            err instanceof Error ? err.message : 'Local save failed — export backup.',
+            err instanceof Error ? err.message : 'Save failed — download a Safe Backup file.',
           );
         }
       }

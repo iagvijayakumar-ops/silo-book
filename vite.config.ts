@@ -2,13 +2,42 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+function localBinaryB64Plugin() {
+  return {
+    name: 'local-binary-b64',
+    enforce: 'pre' as const,
+    load(id: string) {
+      if (!id.endsWith('?b64')) return null;
+      const cleanPath = id.slice(0, -4);
+      const buf = fs.readFileSync(cleanPath);
+      return `export default ${JSON.stringify(buf.toString('base64'))};`;
+    },
+  };
+}
+
+function devCspRelaxPlugin() {
+  return {
+    name: 'dev-csp-preamble',
+    apply: 'serve' as const,
+    transformIndexHtml(html: string) {
+      // Vite dev mode injects a small inline React Refresh preamble script in serve mode only.
+      // Production build uses strict script-src 'self' 'wasm-unsafe-eval' with zero inline scripts.
+      return html.replace(
+        "script-src 'self' 'wasm-unsafe-eval';",
+        "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline';",
+      );
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     plugins: [
+      localBinaryB64Plugin(),
+      devCspRelaxPlugin(),
       react(),
       tailwindcss(),
       VitePWA({
@@ -21,16 +50,13 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
           'assets/fonts/JetBrainsMono-Regular.ttf',
           'assets/fonts/JetBrainsMono-Bold.ttf',
-          'assets/dict/freq-en.txt',
-          'assets/dict/en.aff',
-          'assets/dict/en.dic',
         ],
         manifest: {
           id: '/',
-          name: 'silo-book — Your world. Your words.',
+          name: 'silo-book — Private Offline Document Editor',
           short_name: 'silo-book',
           description:
-            'Your world. Your words. Offline-first privacy notebook with shoulder-surfing protection and end-to-end encrypted multi-device sync.',
+            'Private offline document editor with instant screen hiding, local password lock, and Word, PDF, Markdown, and Text downloads.',
           theme_color: '#0F172A',
           background_color: '#F8FAFC',
           display: 'standalone',
@@ -58,53 +84,14 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,wasm,txt,aff,dic}'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,wasm}'],
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/[^/]*\.supabase\.co\/.*/i,
-              handler: 'NetworkOnly',
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -116,13 +103,11 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },
     ],
-    // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
-    // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
@@ -133,10 +118,7 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

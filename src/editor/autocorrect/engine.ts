@@ -1,4 +1,7 @@
 import nspell from 'nspell';
+import enAffRaw from '../../../public/assets/dict/en.aff?raw';
+import enDicRaw from '../../../public/assets/dict/en.dic?raw';
+import freqEnRaw from '../../../public/assets/dict/freq-en.txt?raw';
 import { FAST_PATH_MAP } from './fastPathMap';
 import { SymSpellIndex } from './symspell';
 
@@ -11,19 +14,14 @@ export interface AutocorrectCheckResult {
 
 function isNonProseToken(token: string): boolean {
   if (!token || token.length > 32) return true;
-  // Digits, alphanumeric codes, symbols (_, /, @, #, $, +, =)
   if (/[0-9_/@#$+=\\|<>~`*]/.test(token)) return true;
-  // Must consist solely of ASCII letters and optional internal apostrophe
   if (!/^[A-Za-z]+(?:'[A-Za-z]+)?$/.test(token)) return true;
-  // Short ALL-CAPS acronyms (e.g. NDA, AES, PWA, API, USA)
   if (token.length <= 4 && token === token.toUpperCase()) return true;
-  // CamelCase / PascalCase technical identifiers (e.g. EditorState, usePrivacyStore)
   if (/^[a-z]+[A-Z]/.test(token) || /^[A-Z][a-z]+[A-Z]/.test(token)) return true;
   return false;
 }
 
 export function preserveCase(original: string, replacement: string): string {
-  // Don't lowercase contractions like "I'm", "I've", "I'll", "I'd"
   if (replacement.startsWith("I'")) {
     if (original === original.toUpperCase() && original.length > 1) {
       return replacement.toUpperCase();
@@ -40,7 +38,7 @@ export function preserveCase(original: string, replacement: string): string {
   return replacement;
 }
 
-class OfflineAutocorrectEngine {
+export class OfflineAutocorrectEngine {
   private readonly symspell = new SymSpellIndex(2, 7);
   private spellchecker: ReturnType<typeof nspell> | null = null;
   private personalWords = new Set<string>();
@@ -67,51 +65,45 @@ class OfflineAutocorrectEngine {
     return this.personalWords.has(word.toLowerCase());
   }
 
+  /**
+   * Initializes bundled Hunspell + SymSpell frequency dictionaries completely offline
+   * with zero fetch() calls so connect-src 'none' CSP holds strictly.
+   */
   async initialize(): Promise<void> {
     if (this.initialized) return;
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
       try {
-        const [freqRes, affRes, dicRes] = await Promise.all([
-          fetch('/assets/dict/freq-en.txt'),
-          fetch('/assets/dict/en.aff'),
-          fetch('/assets/dict/en.dic'),
-        ]);
-
-        if (affRes.ok && dicRes.ok) {
-          const [affBuf, dicBuf] = await Promise.all([
-            affRes.arrayBuffer(),
-            dicRes.arrayBuffer(),
-          ]);
-          const decoder = new TextDecoder();
-          this.spellchecker = nspell(decoder.decode(affBuf), decoder.decode(dicBuf));
+        if (enAffRaw && enDicRaw) {
+          this.spellchecker = nspell(enAffRaw, enDicRaw);
         }
 
-        if (freqRes.ok) {
-          const text = await freqRes.text();
-          const lines = text.split('\n');
+        if (freqEnRaw) {
+          const lines = freqEnRaw.split('\n');
           const total = lines.length;
-          const CHUNK_SIZE = 1000;
+          const CHUNK_SIZE = 1500;
+          const yieldFn =
+            typeof window !== 'undefined'
+              ? () => new Promise<void>((r) => window.setTimeout(r, 0))
+              : () => Promise.resolve();
 
-          // Build SymSpell index in non-blocking ~4ms time slices (zero 50ms Long Tasks)
           for (let i = 0; i < total; i += CHUNK_SIZE) {
             const end = Math.min(total, i + CHUNK_SIZE);
             for (let rank = i; rank < end; rank++) {
               const word = lines[rank].trim();
               if (!word) continue;
-              // Zipf-weighted frequency score so common words cleanly beat obscure tail entries
               const freq = Math.round(1_000_000_000 / Math.pow(rank + 10, 1.1));
               const generateDist2 = rank < 16000;
               this.symspell.addEntry(word, freq, generateDist2);
             }
-            if (end < total) {
-              await new Promise<void>((r) => window.setTimeout(r, 0));
+            if (end < total && typeof window !== 'undefined') {
+              await yieldFn();
             }
           }
         }
       } catch {
-        // Fast-Path Map remains available even if dictionary assets fail to load
+        // Fast-Path Map remains active even if dictionary assets fail to parse
       } finally {
         this.initialized = true;
       }
@@ -132,9 +124,6 @@ class OfflineAutocorrectEngine {
     return false;
   }
 
-  /**
-   * Synchronous check for a word immediately before a delimiter (< 0.5 ms).
-   */
   checkWord(rawWord: string): AutocorrectCheckResult {
     if (!rawWord || isNonProseToken(rawWord)) {
       return { valid: true, replacement: null, suggestions: [] };
@@ -145,7 +134,6 @@ class OfflineAutocorrectEngine {
       return { valid: true, replacement: null, suggestions: [] };
     }
 
-    // 1. Synchronous Fast-Path Map (< 0.05 ms)
     const fastMatch = FAST_PATH_MAP.get(lower);
     if (fastMatch) {
       return {
@@ -156,21 +144,17 @@ class OfflineAutocorrectEngine {
       };
     }
 
-    // 2. If valid English word, leave untouched
     if (this.isKnownValidWord(rawWord)) {
       return { valid: true, replacement: null, suggestions: [] };
     }
 
-    // Words <= 2 chars never guessed beyond Fast-Path Map
     if (lower.length <= 2) {
       return { valid: true, replacement: null, suggestions: [] };
     }
 
-    // 3. SymSpell lookup with length-based edit distance threshold
     const maxDist = lower.length <= 4 ? 1 : 2;
     const rawCandidates = this.initialized ? this.symspell.lookup(lower, maxDist) : [];
 
-    // Filter candidates through nspell when available so obscure corpus tokens aren't suggested
     const verified = rawCandidates.filter((c) => {
       if (c.distance === 0) return false;
       if (this.spellchecker) {
@@ -185,10 +169,8 @@ class OfflineAutocorrectEngine {
       const top = verified[0];
       const second = verified[1];
 
-      // Ambiguity & confidence gating:
-      // - Top match must have >= 5x higher frequency than runner-up at same distance
-      // - Distance 2 matches require high frequency (>= 35,000) to avoid aggressive over-correction
-      const passesDistanceFloor = top.distance === 1 ? top.frequency >= 12_000 : top.frequency >= 35_000;
+      const passesDistanceFloor =
+        top.distance === 1 ? top.frequency >= 12_000 : top.frequency >= 35_000;
       const passesAmbiguity =
         !second ||
         second.distance > top.distance ||
@@ -204,7 +186,6 @@ class OfflineAutocorrectEngine {
       }
     }
 
-    // 4. Missing-space split check (e.g. "whereis" -> "where is")
     if (this.initialized && lower.length >= 5) {
       const splitRes = this.symspell.lookupCompoundSplit(lower);
       if (splitRes) {
@@ -218,14 +199,9 @@ class OfflineAutocorrectEngine {
       }
     }
 
-    // Notice: Never call expensive nspell.suggest() on the hot typing/decoration path (< 0.5 ms target).
-    // Click-to-correct popover calls getSuggestions(word) lazily on click.
     return { valid: false, replacement: null, suggestions };
   }
 
-  /**
-   * Lazy suggestion lookup used only when clicking an underlined typo in Underline mode.
-   */
   getSuggestions(rawWord: string): string[] {
     const base = this.checkWord(rawWord);
     if (base.suggestions.length > 0) return base.suggestions;
